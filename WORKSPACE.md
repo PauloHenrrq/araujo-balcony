@@ -1,0 +1,45 @@
+# Mercadinho Araújo — Workspace Context
+
+## Identidade do Projeto
+- **Objetivo:** Ecossistema digital do Mercadinho Araújo: `apps/balcony` (Fiado Auditável + Extratos Mercado Pago/Nubank/PicPay) e futura `apps/landing` (Vitrine).
+- **Tipo:** Next.js App Router (Monorepo) | **Foco:** Fast Delivery + Solid Architecture | **Tamanho:** Small | **Governança:** Continuous Flow
+- **TypeScript:** Flexible TS (`strict: false`, `allowJs: true`) | **SOLID:** Core only (`src/core/`) | **Arquitetura:** Pragmatic / Feature-based
+- **Explicação:** Didactic | **Crítica:** Standard | **Git Workflow:** Standard (atomic commits após `/gate`)
+- **Obsidian Hub:** `/home/ph/workspace/notas/Projetos/MercadinhoAraujo/00 - Hub MercadinhoAraujo.md`
+
+## Stack Ativa
+- **Gerenciador de Pacotes & Scripts (Obrigatório):** **Bun** (`bun install`, `bun add`, `bun run` — `npm` proibido neste projeto)
+- Next.js (App Router) + React + TypeScript (`Flexible TS`) + Tailwind CSS
+- Supabase (`@supabase/supabase-js`, `@supabase/ssr`) — PostgreSQL + Auth fechado (Paulo Henrique & Ana Célia) + RLS
+- Zod + Lucide React
+- Vitest + ESLint + Prettier
+
+## Estrutura de Pastas + Responsabilidades
+- `apps/balcony/src/app/`: Rotas Next.js App Router, layouts mobile-first e Server Actions.
+- `apps/balcony/src/components/`: Componentes de UI (Calculadora com fitinha, Lançamento Expresso, Baixa Mista, Pré-visualização JSON).
+- `apps/balcony/src/core/`: Lógica pura de domínio financeiro (Ledger imutável, cálculo +5% Crédito, validação Zod).
+- `apps/balcony/src/lib/`: Integração Supabase (`createServerClient`, `createBrowserClient`, middleware de sessão).
+- `apps/balcony/src/types/`: Definições de tipos TypeScript.
+- `apps/landing/`: Reservado para a vitrine pós-Balcony.
+
+## True North
+- **Comece lendo:** `WORKSPACE.md` e `notas/Projetos/MercadinhoAraujo/Produto/PRD - Hub Balcony.md`.
+- **Comece codando:** `apps/balcony/src/core/` (regras financeiras testáveis) -> `apps/balcony/src/lib/` -> `apps/balcony/src/app/`.
+
+## Decisões Arquiteturais Travadas
+1. **Pasta mãe única (`mercadinho-araujo`):** `apps/balcony` e `apps/landing` isolados em deploy, compartilhando contexto.
+2. **Ledger Imutável (*append-only*):** Nenhuma deleção física; correções via estorno auditado com motivo obrigatório.
+3. **Precisão Monetária:** Valores armazenados em centavos inteiros (`BIGINT`) no PostgreSQL e manipulados exclusivamente em inteiros no código.
+4. **Regra do Crédito (+5%):** Taxa configurável aplicada sobre o valor abatido/vendido no Crédito, registrando `valor_abatido`, `acrescimo_credito` e `valor_bruto_maquininha`.
+5. **Acesso Fechado:** Cadastro público desabilitado no Supabase; apenas Paulo Henrique e Ana Célia autenticados.
+6. **Bun Obrigatório:** `npm` proibido; todo gerenciamento de dependências e execução de scripts usa exclusivamente **Bun** (`bun.lock`).
+
+## Workflows Ativos
+- `/po` (concluído) → `/init` (atual) → `gsd-plan-phase` → `/build` / `gsd-execute-phase` → `/gate` → `/commit` → `/log`
+
+## Progress Log
+<!-- LOG_START -->
+- [2026-12-07] Projeto inicializado via `/init` (após `/chat` 5/5 tópicos e `/po` PRD aprovado) e vinculado ao Obsidian em `notas/Projetos/MercadinhoAraujo/`.
+- [2026-12-07] Fase 1 concluída: migration SQL + RLS (`0001_initial_schema.sql`), domínio financeiro puro (`src/core/` com 11/11 testes Vitest), clientes `@supabase/ssr`, `src/proxy.ts` (Next.js 16) e `/login` fechado validados em `lint` e `build`.
+- [2026-12-07] Hardening pós-auditoria (Playwright QA + Security Auditor): corrigido parser monetário (`"10.50,00"`), DDD 55 WhatsApp, duplicatas JSON, triggers SQL de estorno/append-only, Security Headers + `no-store`, revogação de operador ativo e UX/sanitização em `/login` (`12/12` Vitest + `5/5` Playwright PASS).
+<!-- LOG_END -->
