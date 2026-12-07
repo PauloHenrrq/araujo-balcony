@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+:root {
+  --background: #0c0c0e;
+  --surface: #141417;
+  --surface-card: #18181c;
+  --surface-elevated: #202025;
+  --foreground: #f4f4f5;
+  --accent: #ff2a2a;
+  --accent-deep: #d41111;
+  --accent-light: #ff5555;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-space-grotesk);
+  --font-mono: var(--font-jetbrains-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+}
