@@ -265,6 +265,25 @@ describe('Core Financeiro — Comprovante WhatsApp R$ 0 (US-08)', () => {
     expect(linkComDdi).toContain('https://wa.me/5555999998888?text=');
   });
 
+  it('gera resumo de saldo via modo SALDO sem simular compra de R$ 0,00 (regressão A-02)', () => {
+    const linkSaldo = gerarLinkComprovanteWhatsApp({
+      apelidoBalcao: 'Seu João',
+      whatsapp: '11987654321',
+      semWhatsapp: false,
+      acao: 'SALDO',
+      valorCentavos: 0,
+      saldoAtualCentavos: 8550,
+      dataFormatada: '08/12/2026',
+    });
+
+    expect(linkSaldo).toContain('https://wa.me/5511987654321?text=');
+    const decoded = decodeURIComponent(linkSaldo!.split('?text=')[1]);
+    expect(decoded).toContain('Resumo do seu fiado em 08/12/2026:');
+    expect(decoded).toContain('R$ 85,50');
+    expect(decoded).not.toContain('Compra no fiado');
+    expect(decoded).not.toContain('+R$ 0,00');
+  });
+
   it('retorna null para clientes marcados como sem_whatsapp (US-08 Cenário 2)', () => {
     const link = gerarLinkComprovanteWhatsApp({
       apelidoBalcao: 'Dona Maria',
