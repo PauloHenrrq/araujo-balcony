@@ -42,4 +42,7 @@
 - [2026-12-07] Projeto inicializado via `/init` (após `/chat` 5/5 tópicos e `/po` PRD aprovado) e vinculado ao Obsidian em `notas/Projetos/MercadinhoAraujo/`.
 - [2026-12-07] Fase 1 concluída: migration SQL + RLS (`0001_initial_schema.sql`), domínio financeiro puro (`src/core/` com 11/11 testes Vitest), clientes `@supabase/ssr`, `src/proxy.ts` (Next.js 16) e `/login` fechado validados em `lint` e `build`.
 - [2026-12-07] Hardening pós-auditoria (Playwright QA + Security Auditor): corrigido parser monetário (`"10.50,00"`), DDD 55 WhatsApp, duplicatas JSON, triggers SQL de estorno/append-only, Security Headers + `no-store`, revogação de operador ativo e UX/sanitização em `/login` (`12/12` Vitest + `5/5` Playwright PASS).
+- [2026-12-07] Fase 1 commitada via `/gate` + `/commit` (6 commits atômicos em `main`) com migração obrigatória para Bun (`bun.lock`).
+- [2026-12-07] Fase 2 (MVP 1 completo) implementada: migration `0002_rpc_operacoes_balcao.sql` (`rpc_registrar_baixa_fiado` com `FOR UPDATE` + `rpc_importar_saldos_iniciais`), helper único `auth.ts` (`React.cache`), Server Actions e telas mobile-first (`/`, `/clientes`, `/clientes/[id]`, `/importar`) com tokens semânticos de cor.
+- [2026-12-08] Hardening pós-auditoria da Fase 2: corrigido zeramento de taxa vazia (`[A-01]`), modo `SALDO` no WhatsApp (`[A-02]`), validações Zod/RPC/duplicatas e sanitização de erros Postgres (`[A-03]`), auth-first nas páginas RSC (`[A-04]`), HSTS e ajustes de UI (`13/13` Vitest, `eslint` e `bun run build` PASS).
 <!-- LOG_END -->
