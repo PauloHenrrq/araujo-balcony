@@ -1,19 +1,29 @@
 @import "tailwindcss";
 
+/* Tokens semânticos centralizados (prontos para ajuste posterior por IA de tema/cores) */
 :root {
   --background: #0c0c0e;
   --surface: #141417;
   --surface-card: #18181c;
   --surface-elevated: #202025;
+  --border-subtle: rgba(255, 255, 255, 0.08);
   --foreground: #f4f4f5;
+  --foreground-muted: #a1a1aa;
   --accent: #ff2a2a;
   --accent-deep: #d41111;
   --accent-light: #ff5555;
+  --status-success: #22c55e;
+  --status-warning: #f59e0b;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-card: var(--surface-card);
+  --color-surface-elevated: var(--surface-elevated);
   --color-foreground: var(--foreground);
+  --color-accent: var(--accent);
+  --color-accent-deep: var(--accent-deep);
   --font-sans: var(--font-inter);
   --font-display: var(--font-space-grotesk);
   --font-mono: var(--font-jetbrains-mono);
