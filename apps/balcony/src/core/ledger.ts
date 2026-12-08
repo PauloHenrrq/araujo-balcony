@@ -193,7 +193,7 @@ export function gerarLinkComprovanteWhatsApp(params: {
   apelidoBalcao: string;
   whatsapp?: string | null;
   semWhatsapp?: boolean;
-  acao: 'COMPRA' | 'PAGAMENTO';
+  acao: 'COMPRA' | 'PAGAMENTO' | 'SALDO';
   valorCentavos: number;
   saldoAtualCentavos: number;
   retiradoPor?: string | null;
@@ -212,16 +212,19 @@ export function gerarLinkComprovanteWhatsApp(params: {
   const jaTemDdiBrasil = digitos.startsWith('55') && digitos.length >= 12;
   const numeroComDdi = jaTemDdiBrasil ? digitos : `55${digitos}`;
 
-  const sinal = params.acao === 'COMPRA' ? '+' : '-';
-  const tituloAcao = params.acao === 'COMPRA' ? 'Compra no fiado' : 'Pagamento recebido';
+  const linhas = [`*Mercadinho Araújo*`, `Olá, ${params.apelidoBalcao}!`];
 
-  const linhas = [
-    `*Mercadinho Araújo*`,
-    `Olá, ${params.apelidoBalcao}!`,
-    `${tituloAcao} em ${params.dataFormatada}: *${sinal}${formatarCentavosParaBRL(Math.abs(params.valorCentavos))}*`,
-  ];
+  if (params.acao === 'SALDO') {
+    linhas.push(`Resumo do seu fiado em ${params.dataFormatada}:`);
+  } else {
+    const sinal = params.acao === 'COMPRA' ? '+' : '-';
+    const tituloAcao = params.acao === 'COMPRA' ? 'Compra no fiado' : 'Pagamento recebido';
+    linhas.push(
+      `${tituloAcao} em ${params.dataFormatada}: *${sinal}${formatarCentavosParaBRL(Math.abs(params.valorCentavos))}*`,
+    );
+  }
 
-  if (params.retiradoPor?.trim()) {
+  if (params.acao === 'COMPRA' && params.retiradoPor?.trim()) {
     linhas.push(`Retirado por: ${params.retiradoPor.trim()}`);
   }
 
