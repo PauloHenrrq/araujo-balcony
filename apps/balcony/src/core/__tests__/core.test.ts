@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pontuarBuscaCliente } from '@/core/busca';
 import { calcularValorComTaxaCredito } from '@/core/credito';
 import { validarJsonImportacaoCaderno } from '@/core/import-json';
 import {
@@ -80,7 +81,7 @@ describe('Core Financeiro — Baixa Mista/Parcial & Regra +5% Crédito (US-05)',
     expect(() =>
       prepararBaixaFiado({
         saldoAtualCentavos: 2000,
-        parcelas: [{ metodo: 'PIX_NUBANK', valorAbatidoCentavos: 2500 }],
+        parcelas: [{ metodo: 'PIX', valorAbatidoCentavos: 2500 }],
       }),
     ).toThrowError(DomainError);
 
@@ -295,5 +296,13 @@ describe('Core Financeiro — Comprovante WhatsApp R$ 0 (US-08)', () => {
       dataFormatada: '07/12/2026',
     });
     expect(link).toBeNull();
+  });
+});
+
+describe('Busca Inteligente de Clientes (Fuzzy)', () => {
+  it('associa erros de digitação e inversões como Enledian -> Eneldina', () => {
+    expect(pontuarBuscaCliente('Enledian', 'Eneldina')).toBeGreaterThan(0);
+    expect(pontuarBuscaCliente('jose', 'José da Silva')).toBeGreaterThan(0);
+    expect(pontuarBuscaCliente('Enledian', 'Carlos Alberto')).toBe(0);
   });
 });
