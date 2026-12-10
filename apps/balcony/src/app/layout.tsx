@@ -18,23 +18,25 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Balcony — Mercadinho Araújo',
+  title: 'Balcão — Mercadinho Araújo',
   description: 'Caderneta digital auditável de fiado e gestão financeira do Mercadinho Araújo.',
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0c0c0e',
+  themeColor: '#f1f0ed',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
+  interactiveWidget: 'overlays-content',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html
       lang="pt-BR"
-      className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased dark`}
+      className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#0c0c0e] text-zinc-100">
+      <body className="min-h-full flex flex-col bg-[var(--bg)] text-[var(--ink)]">
         {children}
       </body>
     </html>

@@ -1,36 +1,42 @@
 @import "tailwindcss";
 
-/* Tokens semânticos centralizados (prontos para ajuste posterior por IA de tema/cores) */
+/* Tokens semânticos Light Mode (balcony-light.canvas) */
 :root {
-  --background: #0c0c0e;
-  --surface: #141417;
-  --surface-card: #18181c;
-  --surface-elevated: #202025;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --foreground: #f4f4f5;
-  --foreground-muted: #a1a1aa;
-  --accent: #ff2a2a;
-  --accent-deep: #d41111;
-  --accent-light: #ff5555;
-  --status-success: #22c55e;
-  --status-warning: #f59e0b;
+  --bg: #f1f0ed;
+  --surface: #fafaf9;
+  --card: #e7e6e2;
+  --elev: #dedcd8;
+  --ink: #25211e;
+  --muted: #5c5754;
+  --line: #bfbeb9;
+  --line-soft: #e4e2dd;
+  --control: #847f7c;
+  --accent: #a52a24;
+  --accent-deep: #89221c;
+  --accent-soft: #f8e2df;
+  --on-accent: #fcfcfc;
+  --success: #17552a;
+  --success-soft: #e3efe5;
+  --warn: #6b480c;
+  --warn-soft: #f6ead1;
 }
 
 @theme inline {
-  --color-background: var(--background);
+  --color-background: var(--bg);
   --color-surface: var(--surface);
-  --color-surface-card: var(--surface-card);
-  --color-surface-elevated: var(--surface-elevated);
-  --color-foreground: var(--foreground);
+  --color-foreground: var(--ink);
   --color-accent: var(--accent);
-  --color-accent-deep: var(--accent-deep);
   --font-sans: var(--font-inter);
   --font-display: var(--font-space-grotesk);
   --font-mono: var(--font-jetbrains-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--bg);
+  color: var(--ink);
   font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
