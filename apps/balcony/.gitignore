@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# design & reference artifacts (local only)
+.kombai/
+UI-UX-REFERENCE.md
