@@ -1,21 +1,21 @@
 import { AppShell } from '@/components/AppShell';
 import { ImportarClient } from '@/components/ImportarClient';
 import { exigirOperadorAtual, getTaxaCreditoAtual } from '@/lib/supabase/auth';
-import { listarClientesComSaldo } from '@/lib/supabase/queries';
+import { listarApelidosClientesAtivos } from '@/lib/supabase/queries';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ImportarPage() {
   const operador = await exigirOperadorAtual();
-  const [clientes, taxaCreditoAtual] = await Promise.all([
-    listarClientesComSaldo(),
+  const [apelidosExistentes, taxaCreditoAtual] = await Promise.all([
+    listarApelidosClientesAtivos(),
     getTaxaCreditoAtual(),
   ]);
 
   return (
     <AppShell operadorNome={operador.nome}>
       <ImportarClient
-        apelidosExistentes={clientes.map((c) => c.apelidoBalcao)}
+        apelidosExistentes={apelidosExistentes}
         taxaCreditoAtual={taxaCreditoAtual}
       />
     </AppShell>

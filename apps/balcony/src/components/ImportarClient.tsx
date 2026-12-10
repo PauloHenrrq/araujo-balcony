@@ -8,8 +8,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import {
   atualizarTaxaCreditoAction,
   confirmarImportacaoJsonAction,
@@ -18,7 +17,11 @@ import {
   type PreviewItemImportacao,
   validarJsonImportacaoCaderno,
 } from '@/core/import-json';
-import { formatarCentavosParaBRL, parseReaisParaCentavos } from '@/core/money';
+import {
+  formatarCentavosParaBRL,
+  formatarCentavosParaInput,
+  parseReaisParaCentavos,
+} from '@/core/money';
 
 interface ImportarClientProps {
   apelidosExistentes: string[];
@@ -54,7 +57,6 @@ export function ImportarClient({
   apelidosExistentes,
   taxaCreditoAtual,
 }: ImportarClientProps) {
-  const router = useRouter();
   const [jsonTexto, setJsonTexto] = useState('');
   const [previewItens, setPreviewItens] = useState<ItemEditavelUI[]>([]);
   const [errosJson, setErrosJson] = useState<
@@ -70,8 +72,9 @@ export function ImportarClient({
   const [statusTaxa, setStatusTaxa] = useState<{ ok: boolean; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const existentesSet = new Set(
-    apelidosExistentes.map((a) => a.trim().toLowerCase()),
+  const existentesSet = useMemo(
+    () => new Set(apelidosExistentes.map((a) => a.trim().toLowerCase())),
+    [apelidosExistentes],
   );
 
   function handleValidarPreview() {
@@ -89,7 +92,7 @@ export function ImportarClient({
     setPreviewItens(
       res.itens.map((item) => ({
         ...item,
-        valorTexto: (item.saldoCentavos / 100).toFixed(2).replace('.', ','),
+        valorTexto: formatarCentavosParaInput(item.saldoCentavos),
       })),
     );
   }
@@ -166,18 +169,21 @@ export function ImportarClient({
     }
 
     startTransition(async () => {
-      const res = await confirmarImportacaoJsonAction(payloadFinal);
-      if (!res.ok) {
-        setErroAcao(res.error ?? 'Erro ao importar registros.');
-        return;
-      }
+      try {
+        const res = await confirmarImportacaoJsonAction(payloadFinal);
+        if (!res.ok) {
+          setErroAcao(res.error ?? 'Erro ao importar registros.');
+          return;
+        }
 
-      setPreviewItens([]);
-      setJsonTexto('');
-      setSucessoImport(
-        `Importação concluída: ${res.clientesCriados} cliente(s) novo(s) criado(s) e ${res.saldosLancados} saldo(s) inicial(is) gravado(s) no Ledger.`,
-      );
-      router.refresh();
+        setPreviewItens([]);
+        setJsonTexto('');
+        setSucessoImport(
+          `Importação concluída: ${res.clientesCriados} cliente(s) novo(s) criado(s) e ${res.saldosLancados} saldo(s) inicial(is) gravado(s) no Ledger.`,
+        );
+      } catch {
+        setErroAcao('Falha de conexão ao importar registros. Confira a lista de clientes antes de repetir.');
+      }
     });
   }
 
@@ -195,35 +201,42 @@ export function ImportarClient({
     e.preventDefault();
     setStatusTaxa(null);
     startTransition(async () => {
-      const res = await atualizarTaxaCreditoAction(taxaTexto);
-      if (!res.ok) {
-        setStatusTaxa({ ok: false, text: res.error ?? 'Erro ao atualizar taxa.' });
-        return;
+      try {
+        const res = await atualizarTaxaCreditoAction(taxaTexto);
+        if (!res.ok) {
+          setStatusTaxa({ ok: false, text: res.error ?? 'Erro ao atualizar taxa.' });
+          return;
+        }
+        setStatusTaxa({
+          ok: true,
+          text: `Taxa de crédito atualizada para ${res.taxaAtualizada}%.`,
+        });
+      } catch {
+        setStatusTaxa({ ok: false, text: 'Falha de conexão ao salvar a taxa.' });
       }
-      setStatusTaxa({
-        ok: true,
-        text: `Taxa de crédito atualizada para ${res.taxaAtualizada}%.`,
-      });
-      router.refresh();
     });
   }
 
-  const totalPreviewCentavos = previewItens.reduce((acc, item) => {
-    try {
-      return acc + parseReaisParaCentavos(item.valorTexto);
-    } catch {
-      return acc;
-    }
-  }, 0);
+  const totalPreviewCentavos = useMemo(
+    () =>
+      previewItens.reduce((acc, item) => {
+        try {
+          return acc + parseReaisParaCentavos(item.valorTexto);
+        } catch {
+          return acc;
+        }
+      }, 0),
+    [previewItens],
+  );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Importador JSON do Caderno */}
-      <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+      <section className="space-y-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--surface)] p-3.5 shadow-sm sm:p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <FileJson className="h-5 w-5 text-[var(--accent)]" />
-            <h2 className="font-display text-base font-semibold text-white">
+            <h2 className="font-display text-base font-bold text-[var(--ink)]">
               Importar Caderno (JSON)
             </h2>
           </div>
@@ -231,14 +244,14 @@ export function ImportarClient({
           <button
             type="button"
             onClick={handleCopiarModelo}
-            className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs text-zinc-300 hover:text-white"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--card)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)]"
           >
-            <Copy className="h-3.5 w-3.5" />
+            <Copy className="h-3.5 w-3.5 text-[var(--muted)]" />
             {copiado ? 'Modelo copiado!' : 'Copiar modelo'}
           </button>
         </div>
 
-        <p className="text-xs leading-relaxed text-[var(--foreground-muted)]">
+        <p className="text-xs leading-relaxed text-[var(--muted)]">
           Cole abaixo o JSON gerado pela sua IA a partir das fotos do caderno. Nada será gravado
           no banco antes de você revisar a pré-visualização.
         </p>
@@ -249,14 +262,14 @@ export function ImportarClient({
           value={jsonTexto}
           onChange={(e) => setJsonTexto(e.target.value)}
           placeholder={TEMPLATE_JSON}
-          className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-[var(--accent)] focus:outline-none"
+          className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3 font-mono text-xs text-[var(--ink)] placeholder:text-[var(--control)] focus:border-[var(--accent)] focus:outline-none"
         />
 
         <button
           type="button"
           onClick={handleValidarPreview}
           disabled={!jsonTexto.trim() || isPending}
-          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/15 px-4 py-3 text-sm font-semibold text-[var(--accent-light)] transition hover:bg-[var(--accent)]/25 disabled:opacity-40"
+          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-3 text-sm font-semibold text-[var(--accent)] transition hover:opacity-90 disabled:opacity-40"
         >
           <Upload className="h-4 w-4" />
           Validar e Pré-visualizar
@@ -265,9 +278,9 @@ export function ImportarClient({
         {errosJson.length > 0 && (
           <div
             role="alert"
-            className="space-y-1 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 p-3 text-xs text-[var(--accent-light)]"
+            className="space-y-1 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-3 text-xs font-medium text-[var(--accent-deep)]"
           >
-            <p className="font-semibold">Erros encontrados no JSON:</p>
+            <p className="font-bold">Erros encontrados no JSON:</p>
             {errosJson.map((e, i) => (
               <p key={i}>
                 {e.indice !== null ? `Item #${e.indice + 1} (${e.campo})` : e.campo}: {e.mensagem}
@@ -276,33 +289,24 @@ export function ImportarClient({
           </div>
         )}
 
-        {erroAcao && (
-          <p
-            role="alert"
-            className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3.5 py-2.5 text-xs text-[var(--accent-light)]"
-          >
-            {erroAcao}
-          </p>
-        )}
-
         {sucessoImport && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200"
+            className="flex items-start gap-2 rounded-xl border border-[var(--success)]/30 bg-[var(--success-soft)] p-3 text-xs font-medium text-[var(--success)]"
           >
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <p>{sucessoImport}</p>
           </div>
         )}
 
-        {/* Pré-visualização editável */}
+        {/* Pré-visualização editável responsiva */}
         {previewItens.length > 0 && (
-          <div className="space-y-3 border-t border-white/10 pt-4">
+          <div className="space-y-3 border-t border-[var(--line-soft)] pt-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-white">
+              <span className="font-bold text-[var(--ink)]">
                 Pré-visualização ({previewItens.length} registros)
               </span>
-              <span className="font-mono text-zinc-300">
+              <span className="font-mono font-semibold tabular-nums text-[var(--ink)]">
                 Total: {formatarCentavosParaBRL(totalPreviewCentavos)}
               </span>
             </div>
@@ -311,14 +315,14 @@ export function ImportarClient({
               {previewItens.map((item) => (
                 <div
                   key={item.indice}
-                  className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3"
+                  className="space-y-2 rounded-xl border border-[var(--line-soft)] bg-[var(--bg)] p-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
                         item.statusCliente === 'NOVO'
-                          ? 'bg-sky-500/20 text-sky-300'
-                          : 'bg-emerald-500/20 text-emerald-300'
+                          ? 'bg-[var(--warn-soft)] text-[var(--warn)]'
+                          : 'bg-[var(--success-soft)] text-[var(--success)]'
                       }`}
                     >
                       {item.statusCliente}
@@ -328,13 +332,13 @@ export function ImportarClient({
                       type="button"
                       onClick={() => handleRemoverItem(item.indice)}
                       aria-label="Remover item da importação"
-                      className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/5 hover:text-white"
+                      className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--accent)]"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="flex items-center gap-2">
                     <input
                       aria-label="Apelido do cliente"
                       type="text"
@@ -342,7 +346,7 @@ export function ImportarClient({
                       onChange={(e) =>
                         handleEditarItem(item.indice, 'apelidoBalcao', e.target.value)
                       }
-                      className="col-span-2 rounded-lg border border-white/10 bg-[var(--surface)] px-2.5 py-2 text-xs text-white"
+                      className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 text-xs font-medium text-[var(--ink)]"
                     />
                     <input
                       aria-label="Saldo inicial"
@@ -352,18 +356,38 @@ export function ImportarClient({
                       onChange={(e) =>
                         handleEditarItem(item.indice, 'valorTexto', e.target.value)
                       }
-                      className="rounded-lg border border-white/10 bg-[var(--surface)] px-2.5 py-2 text-right font-mono text-xs text-white"
+                      className="w-28 shrink-0 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 text-right font-mono text-xs font-semibold tabular-nums text-[var(--ink)]"
                     />
                   </div>
+
+                  {(item.whatsapp || item.semWhatsapp || item.observacao) && (
+                    <p className="truncate text-[11px] text-[var(--muted)]">
+                      {item.semWhatsapp
+                        ? 'Sem WhatsApp'
+                        : item.whatsapp
+                          ? `WhatsApp: ${item.whatsapp}`
+                          : ''}
+                      {item.observacao ? ` · ${item.observacao}` : ''}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
+
+            {erroAcao && (
+              <p
+                role="alert"
+                className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--accent-deep)]"
+              >
+                {erroAcao}
+              </p>
+            )}
 
             <button
               type="button"
               disabled={isPending}
               onClick={handleConfirmarImportacao}
-              className="flex min-h-[50px] w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+              className="flex min-h-[50px] w-full items-center justify-center rounded-xl bg-[var(--success)] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
             >
               {isPending ? 'Importando...' : 'Confirmar Importação no Ledger'}
             </button>
@@ -374,16 +398,16 @@ export function ImportarClient({
       {/* Configuração da Taxa de Crédito */}
       <form
         onSubmit={handleSalvarTaxa}
-        className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4"
+        className="space-y-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--surface)] p-4 shadow-sm"
       >
         <div className="flex items-center gap-2">
-          <Percent className="h-4 w-4 text-amber-400" />
-          <h2 className="font-display text-sm font-semibold text-white">
+          <Percent className="h-4 w-4 text-[var(--warn)]" />
+          <h2 className="font-display text-sm font-bold text-[var(--ink)]">
             Taxa de Repasse no Crédito
           </h2>
         </div>
 
-        <p className="text-xs text-[var(--foreground-muted)]">
+        <p className="text-xs text-[var(--muted)]">
           Aplicada automaticamente nas vendas diretas e nas parcelas de baixa pagas no cartão de
           Crédito.
         </p>
@@ -395,13 +419,13 @@ export function ImportarClient({
             inputMode="decimal"
             value={taxaTexto}
             onChange={(e) => setTaxaTexto(e.target.value)}
-            className="min-h-[46px] w-28 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-right font-mono text-base text-white"
+            className="min-h-[46px] w-28 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 text-right font-mono text-base font-semibold tabular-nums text-[var(--ink)]"
           />
-          <span className="text-sm text-zinc-400">%</span>
+          <span className="text-sm font-medium text-[var(--muted)]">%</span>
           <button
             type="submit"
             disabled={isPending}
-            className="ml-auto min-h-[46px] rounded-xl bg-[var(--surface-elevated)] px-4 py-2 text-sm font-semibold text-white hover:bg-white/15 disabled:opacity-50"
+            className="ml-auto min-h-[46px] rounded-xl bg-[var(--elev)] px-4 py-2 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--card)] disabled:opacity-50"
           >
             Salvar Taxa
           </button>
@@ -410,8 +434,8 @@ export function ImportarClient({
         {statusTaxa && (
           <p
             role={statusTaxa.ok ? 'status' : 'alert'}
-            className={`text-xs ${
-              statusTaxa.ok ? 'text-emerald-300' : 'text-[var(--accent-light)]'
+            className={`text-xs font-medium ${
+              statusTaxa.ok ? 'text-[var(--success)]' : 'text-[var(--accent-deep)]'
             }`}
           >
             {statusTaxa.text}
