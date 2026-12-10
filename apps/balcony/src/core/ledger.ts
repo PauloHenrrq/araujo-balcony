@@ -11,8 +11,7 @@ import { formatarCentavosParaBRL } from './money';
 
 const METODOS_PAGAMENTO_VALIDOS = new Set<MetodoPagamento>([
   'DINHEIRO',
-  'PIX_NUBANK',
-  'PIX_PICPAY',
+  'PIX',
   'DEBITO',
   'CREDITO',
 ]);
@@ -74,11 +73,12 @@ export function prepararBaixaFiado(params: {
 
     if (
       !Number.isSafeInteger(parcela.valorAbatidoCentavos) ||
-      parcela.valorAbatidoCentavos <= 0
+      parcela.valorAbatidoCentavos <= 0 ||
+      parcela.valorAbatidoCentavos > 100_000_000
     ) {
       throw new DomainError(
         'PARCELA_INVALIDA',
-        'Cada parcela de pagamento deve ter valor maior que zero.',
+        'Cada parcela de pagamento deve estar entre R$ 0,01 e R$ 1.000.000,00.',
       );
     }
 

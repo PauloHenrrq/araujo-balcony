@@ -1,7 +1,6 @@
 export type MetodoPagamento =
   | 'DINHEIRO'
-  | 'PIX_NUBANK'
-  | 'PIX_PICPAY'
+  | 'PIX'
   | 'DEBITO'
   | 'CREDITO';
 

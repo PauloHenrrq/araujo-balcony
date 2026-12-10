@@ -70,6 +70,13 @@ export function formatarCentavosParaBRL(centavos: number): string {
 }
 
 /**
+ * Formata centavos inteiros para campo decimal pt-BR editável (ex.: 10500 -> "105,00").
+ */
+export function formatarCentavosParaInput(centavos: number): string {
+  return (Math.trunc(centavos) / 100).toFixed(2).replace('.', ',');
+}
+
+/**
  * Avalia uma "fitinha" de soma da calculadora de balcão (ex.: "10.00 + 5,50 + 2.50")
  * operando exclusivamente em centavos inteiros (sem eval e sem erro de ponto flutuante).
  */
