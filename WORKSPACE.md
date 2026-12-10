@@ -15,10 +15,10 @@
 - Vitest + ESLint + Prettier
 
 ## Estrutura de Pastas + Responsabilidades
-- `apps/balcony/src/app/`: Rotas Next.js App Router, layouts mobile-first e Server Actions.
-- `apps/balcony/src/components/`: Componentes de UI (Calculadora com fitinha, Lançamento Expresso, Baixa Mista, Pré-visualização JSON).
-- `apps/balcony/src/core/`: Lógica pura de domínio financeiro (Ledger imutável, cálculo +5% Crédito, validação Zod).
-- `apps/balcony/src/lib/`: Integração Supabase (`createServerClient`, `createBrowserClient`, middleware de sessão).
+- `apps/balcony/src/app/`: Rotas Next.js App Router (`/`, `/clientes`, `/clientes/novo`, `/clientes/[id]`, `/extrato`, `/importar`, `/login`), error boundaries (`error.tsx`, `global-error.tsx`) e Server Actions.
+- `apps/balcony/src/components/`: Componentes de UI (Balcão thumb-zone com fitinha, Clientes/Cadastro, Extrato Digital com drawer de filtros, Conta/Baixa Mista, Importação JSON).
+- `apps/balcony/src/core/`: Lógica pura de domínio financeiro (Ledger imutável, cálculo +5% Crédito, métodos unificados, busca fuzzy Damerau-Levenshtein, validação Zod).
+- `apps/balcony/src/lib/`: Integração Supabase (`createServerClient`, `auth.ts`, `queries.ts`) e formatação temporal (`date.ts`).
 - `apps/balcony/src/types/`: Definições de tipos TypeScript.
 - `apps/landing/`: Reservado para a vitrine pós-Balcony.
 
@@ -45,4 +45,10 @@
 - [2026-12-07] Fase 1 commitada via `/gate` + `/commit` (6 commits atômicos em `main`) com migração obrigatória para Bun (`bun.lock`).
 - [2026-12-07] Fase 2 (MVP 1 completo) implementada: migration `0002_rpc_operacoes_balcao.sql` (`rpc_registrar_baixa_fiado` com `FOR UPDATE` + `rpc_importar_saldos_iniciais`), helper único `auth.ts` (`React.cache`), Server Actions e telas mobile-first (`/`, `/clientes`, `/clientes/[id]`, `/importar`) com tokens semânticos de cor.
 - [2026-12-08] Hardening pós-auditoria da Fase 2: corrigido zeramento de taxa vazia (`[A-01]`), modo `SALDO` no WhatsApp (`[A-02]`), validações Zod/RPC/duplicatas e sanitização de erros Postgres (`[A-03]`), auth-first nas páginas RSC (`[A-04]`), HSTS e ajustes de UI (`13/13` Vitest, `eslint` e `bun run build` PASS).
+- [2026-12-08] Redesign UI/UX Light Mode (`balcony-light.canvas` + `UI-UX-REFERENCE.md`): fluxo em 2 passos com Barra-Resumo Sticky no mobile, toggle `Teclado celular` vs `Teclado grande`, layout 2 colunas com atalhos físicos no notebook, Baixa Mista em 2 linhas e tokens centralizados em `globals.css` (`13/13` Vitest, `eslint` e `bun run build` PASS).
+- [2026-12-10] feat: Fluxo Balcão thumb-zone, Extrato Digital, Fiado inteligente e hardening
+  - What: Reposicionada a calculadora para thumb-zone sem teclado nativo no Balcão, unificado `PIX`, adicionada criação rápida/busca fuzzy de clientes, rotas `/clientes/novo` e `/extrato`, quitação travada por item (`Pago!` + `Corrigir`) e migrations Supabase `0003`–`0007` (`14/14` Vitest, `eslint` e `next build` PASS).
+  - Decisions: Ignorados `.kombai/` e `UI-UX-REFERENCE.md` no `.gitignore` local; removido `client.ts` não utilizado e endurecido RLS/auth/performance em banco e UI.
+  - Workflows: `/review` (sub-agentes Segurança + Desempenho/SOLID), `/gate` (`🟡 RESSALVAS`, 0 FAILs), `/log`
+  - Next: Executar commits atômicos via `/commit` e validar deploy em Vercel + Supabase.
 <!-- LOG_END -->
