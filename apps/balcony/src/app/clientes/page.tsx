@@ -5,23 +5,13 @@ import { listarClientesComSaldo } from '@/lib/supabase/queries';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ClientesPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ novo?: string }>;
-}) {
+export default async function ClientesPage() {
   const operador = await exigirOperadorAtual();
-  const [clientes, params] = await Promise.all([
-    listarClientesComSaldo(),
-    searchParams,
-  ]);
+  const clientes = await listarClientesComSaldo();
 
   return (
     <AppShell operadorNome={operador.nome}>
-      <ClientesClient
-        clientes={clientes}
-        abrirFormularioInicial={params?.novo === '1'}
-      />
+      <ClientesClient clientes={clientes} />
     </AppShell>
   );
 }

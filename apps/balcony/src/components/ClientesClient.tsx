@@ -1,32 +1,24 @@
 'use client';
 
-import { ChevronRight, Plus, Search, UserPlus, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronRight,
+  Search,
+  SquarePen,
+  Users,
+  X,
+} from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useMemo, useState, useTransition } from 'react';
-import { criarClienteAction } from '@/app/actions';
+import { useMemo, useState } from 'react';
 import { formatarCentavosParaBRL } from '@/core/money';
 import type { ClienteComSaldo } from '@/lib/supabase/queries';
 
 interface ClientesClientProps {
   clientes: ClienteComSaldo[];
-  abrirFormularioInicial?: boolean;
 }
 
-export function ClientesClient({
-  clientes,
-  abrirFormularioInicial = false,
-}: ClientesClientProps) {
-  const router = useRouter();
+export function ClientesClient({ clientes }: ClientesClientProps) {
   const [busca, setBusca] = useState('');
-  const [mostrarForm, setMostrarForm] = useState(abrirFormularioInicial);
-  const [apelido, setApelido] = useState('');
-  const [nomeReal, setNomeReal] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
-  const [semWhatsapp, setSemWhatsapp] = useState(false);
-  const [observacoes, setObservacoes] = useState('');
-  const [erro, setErro] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
 
   const totalEmAberto = useMemo(
     () => clientes.reduce((acc, c) => acc + Math.max(0, c.saldoCentavos), 0),
@@ -43,223 +35,123 @@ export function ClientesClient({
     );
   }, [clientes, busca]);
 
-  function handleCriarCliente(e: React.FormEvent) {
-    e.preventDefault();
-    setErro(null);
-
-    startTransition(async () => {
-      const res = await criarClienteAction({
-        apelidoBalcao: apelido,
-        nomeReal,
-        whatsapp,
-        semWhatsapp,
-        observacoes,
-      });
-
-      if (!res.ok) {
-        setErro(res.error ?? 'Erro ao cadastrar cliente.');
-        return;
-      }
-
-      setApelido('');
-      setNomeReal('');
-      setWhatsapp('');
-      setSemWhatsapp(false);
-      setObservacoes('');
-      setMostrarForm(false);
-      router.refresh();
-    });
-  }
-
   return (
-    <div className="space-y-4">
-      {/* Resumo total de fiado na rua */}
-      <section className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
-        <div>
-          <p className="text-xs uppercase tracking-wider text-[var(--foreground-muted)]">
-            Total em aberto ({clientes.length} clientes)
-          </p>
-          <p className="mt-1 font-display text-2xl font-bold text-white">
-            {formatarCentavosParaBRL(totalEmAberto)}
-          </p>
+    <div className="space-y-3.5 pb-20">
+      {/* Resumo total centralizado + contador separado */}
+      <section className="flex flex-col items-center rounded-2xl border border-[var(--line-soft)] bg-[var(--surface)] px-4 py-5 text-center shadow-sm">
+        <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+          Total em aberto
+        </p>
+        <p className="mt-1 font-display text-3xl font-bold tabular-nums text-[var(--ink)]">
+          {formatarCentavosParaBRL(totalEmAberto)}
+        </p>
+        <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--line-soft)] bg-[var(--bg)] px-3 py-1 text-xs font-semibold text-[var(--ink)]">
+          <Users className="h-3.5 w-3.5 text-[var(--accent)]" />
+          <span className="tabular-nums">
+            {clientes.length} {clientes.length === 1 ? 'cliente' : 'clientes'}
+          </span>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setErro(null);
-            setMostrarForm((prev) => !prev);
-          }}
-          className="flex min-h-[46px] items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-deep)]"
-        >
-          {mostrarForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          {mostrarForm ? 'Fechar' : 'Novo'}
-        </button>
       </section>
 
-      {/* Formulário rápido de novo cliente */}
-      {mostrarForm && (
-        <form
-          onSubmit={handleCriarCliente}
-          className="space-y-3 rounded-2xl border border-[var(--accent)]/30 bg-[var(--surface)] p-4"
-        >
-          <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <UserPlus className="h-4 w-4 text-[var(--accent)]" />
-            <span>Cadastrar Cliente Fixo</span>
-          </div>
-
-          <div>
-            <label
-              htmlFor="apelido"
-              className="mb-1 block text-xs text-[var(--foreground-muted)]"
+      {/* Busca sticky com limpar em 1 toque */}
+      <div className="sticky top-[57px] z-10 bg-[var(--bg)] py-1.5">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[var(--muted)]" />
+          <input
+            type="text"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar por apelido ou nome..."
+            className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] py-3 pl-10 pr-10 text-sm text-[var(--ink)] placeholder:text-[var(--control)] focus:border-[var(--accent)] focus:outline-none"
+          />
+          {busca && (
+            <button
+              type="button"
+              onClick={() => setBusca('')}
+              aria-label="Limpar busca"
+              className="absolute right-2.5 top-2.5 rounded-lg p-1 text-[var(--muted)] hover:bg-[var(--card)]"
             >
-              Apelido no balcão * (único)
-            </label>
-            <input
-              id="apelido"
-              type="text"
-              required
-              minLength={2}
-              maxLength={80}
-              value={apelido}
-              onChange={(e) => setApelido(e.target.value)}
-              placeholder="Ex.: Fabiana Social, Fabiana Cab"
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-3 text-sm text-white placeholder:text-zinc-500 focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="nome-real"
-              className="mb-1 block text-xs text-[var(--foreground-muted)]"
-            >
-              Nome real (opcional)
-            </label>
-            <input
-              id="nome-real"
-              type="text"
-              maxLength={120}
-              value={nomeReal}
-              onChange={(e) => setNomeReal(e.target.value)}
-              placeholder="Nome completo"
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-3 text-sm text-white placeholder:text-zinc-500 focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-zinc-200">
-            <input
-              type="checkbox"
-              checked={semWhatsapp}
-              onChange={(e) => setSemWhatsapp(e.target.checked)}
-              className="h-5 w-5 accent-[var(--accent)]"
-            />
-            <span>Cliente sem WhatsApp (conferência apenas na tela)</span>
-          </label>
-
-          {!semWhatsapp && (
-            <div>
-              <label
-                htmlFor="whatsapp"
-                className="mb-1 block text-xs text-[var(--foreground-muted)]"
-              >
-                WhatsApp com DDD (opcional)
-              </label>
-              <input
-                id="whatsapp"
-                type="tel"
-                inputMode="tel"
-                maxLength={25}
-                value={whatsapp}
-                onChange={(e) => setWhatsapp(e.target.value)}
-                placeholder="(11) 99999-9999"
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-3 text-sm text-white placeholder:text-zinc-500 focus:border-[var(--accent)] focus:outline-none"
-              />
-            </div>
+              <X className="h-4 w-4" />
+            </button>
           )}
-
-          <div>
-            <label
-              htmlFor="obs"
-              className="mb-1 block text-xs text-[var(--foreground-muted)]"
-            >
-              Observação (opcional)
-            </label>
-            <input
-              id="obs"
-              type="text"
-              maxLength={280}
-              value={observacoes}
-              onChange={(e) => setObservacoes(e.target.value)}
-              placeholder="Referência ou combinado"
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-3 text-sm text-white placeholder:text-zinc-500 focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-
-          {erro && (
-            <p
-              role="alert"
-              className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3.5 py-2.5 text-xs text-[var(--accent-light)]"
-            >
-              {erro}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={isPending}
-            className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[var(--accent-deep)] disabled:opacity-50"
-          >
-            {isPending ? 'Salvando...' : 'Salvar Cliente'}
-          </button>
-        </form>
-      )}
-
-      {/* Busca instantânea */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-zinc-500" />
-        <input
-          type="text"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar por apelido ou nome..."
-          className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] py-3 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-[var(--accent)] focus:outline-none"
-        />
+        </div>
       </div>
 
       {/* Lista de clientes */}
       <section className="space-y-2">
         {filtrados.length === 0 ? (
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--foreground-muted)]">
+          <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--muted)]">
             Nenhum cliente encontrado.
           </div>
         ) : (
-          filtrados.map((cliente) => (
-            <Link
-              key={cliente.clienteId}
-              href={`/clientes/${cliente.clienteId}`}
-              className="flex min-h-[64px] items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] px-4 py-3 transition hover:border-white/20"
-            >
-              <div className="min-w-0 pr-3">
-                <p className="truncate font-medium text-white">
-                  {cliente.apelidoBalcao}
-                </p>
-                <p className="truncate text-xs text-[var(--foreground-muted)]">
-                  {cliente.nomeReal || (cliente.semWhatsapp ? 'Sem WhatsApp (conferência na tela)' : 'Cliente fixo')}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span
-                  className={`font-mono text-sm font-semibold ${
-                    cliente.saldoCentavos > 0 ? 'text-[var(--accent-light)]' : 'text-emerald-400'
-                  }`}
-                >
-                  {formatarCentavosParaBRL(cliente.saldoCentavos)}
-                </span>
-                <ChevronRight className="h-4 w-4 text-zinc-500" />
-              </div>
-            </Link>
-          ))
+          filtrados.map((cliente) => {
+            const devedor = cliente.saldoCentavos > 0;
+            const credito = cliente.saldoCentavos < 0;
+            const cadastroIncompleto =
+              !cliente.nomeReal?.trim() &&
+              !cliente.whatsapp?.trim() &&
+              !cliente.semWhatsapp;
+            return (
+              <Link
+                key={cliente.clienteId}
+                href={`/clientes/${cliente.clienteId}`}
+                className="flex min-h-[64px] items-center justify-between rounded-2xl border border-[var(--line-soft)] bg-[var(--surface)] px-4 py-3 shadow-sm transition hover:border-[var(--line)]"
+              >
+                <div className="min-w-0 pr-3">
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate font-semibold text-[var(--ink)]">
+                      {cliente.apelidoBalcao}
+                    </p>
+                    {cadastroIncompleto && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--warn)]/35 bg-[var(--warn-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--warn)]">
+                        <AlertTriangle className="h-2.5 w-2.5" />
+                        Incompleto
+                      </span>
+                    )}
+                  </div>
+                  <p className="truncate text-xs text-[var(--muted)]">
+                    {cliente.nomeReal ||
+                      (cliente.semWhatsapp
+                        ? 'Sem WhatsApp'
+                        : cadastroIncompleto
+                          ? 'Faltam nome completo / WhatsApp'
+                          : 'Cliente fixo')}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <div className="text-right">
+                    <span
+                      className={`block font-mono text-sm font-bold tabular-nums ${
+                        devedor
+                          ? 'text-[var(--accent)]'
+                          : credito
+                            ? 'text-[var(--success)]'
+                            : 'text-[var(--muted)]'
+                      }`}
+                    >
+                      {formatarCentavosParaBRL(Math.abs(cliente.saldoCentavos))}
+                    </span>
+                    <span className="text-[11px] font-medium text-[var(--muted)]">
+                      {devedor ? 'Devedor' : credito ? 'Crédito a favor' : 'Quitado'}
+                    </span>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-[var(--control)]" />
+                </div>
+              </Link>
+            );
+          })
         )}
       </section>
+
+      {/* Botão flutuante (balão) para abrir a aba de Novo Cliente */}
+      <Link
+        href="/clientes/novo"
+        aria-label="Novo cliente"
+        title="Novo cliente"
+        className="fixed bottom-[calc(72px+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow-lg transition hover:bg-[var(--accent-deep)] active:scale-95 md:bottom-6 md:right-6"
+      >
+        <SquarePen className="h-6 w-6" />
+      </Link>
     </div>
   );
 }
