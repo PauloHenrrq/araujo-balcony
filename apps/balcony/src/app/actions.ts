@@ -4,20 +4,30 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { calcularValorComTaxaCredito } from '@/core/credito';
 import { gerarLinkComprovanteWhatsApp, prepararBaixaFiado } from '@/core/ledger';
+import { METODOS_DIGITAIS } from '@/core/metodos';
 import { parseReaisParaCentavos } from '@/core/money';
+import { formatarDataHoraBR } from '@/lib/date';
 import { exigirOperadorAtual, getTaxaCreditoAtual } from '@/lib/supabase/auth';
 import { createClient } from '@/lib/supabase/server';
 import { DomainError, MetodoDigital, ParcelaPagamentoInput } from '@/types/balcony';
 
-function formatarDataHoraAgora(): string {
-  return new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'America/Sao_Paulo',
-  }).format(new Date());
+const MAX_VALOR_CENTAVOS = 100_000_000;
+
+function parseValorMonetarioPositivo(
+  valorTexto: string,
+  contexto: string,
+): { centavos?: number; error?: string } {
+  try {
+    const centavos = parseReaisParaCentavos(valorTexto);
+    if (centavos <= 0 || centavos > MAX_VALOR_CENTAVOS) {
+      return {
+        error: `O valor ${contexto} deve estar entre R$ 0,01 e R$ 1.000.000,00.`,
+      };
+    }
+    return { centavos };
+  } catch (err: any) {
+    return { error: err?.message ?? 'Valor inválido.' };
+  }
 }
 
 const uuidSchema = z.string().uuid('Identificador inválido.');
@@ -49,14 +59,27 @@ const novoClienteSchema = z
 
 const importacaoLoteConfirmadoSchema = z
   .array(
-    z.object({
-      apelidoBalcao: z.string().trim().min(2).max(80),
-      saldoCentavos: z.number().int().positive().max(100_000_000),
-      nomeReal: z.string().trim().max(120).nullable(),
-      whatsapp: z.string().trim().max(25).nullable(),
-      semWhatsapp: z.boolean(),
-      observacao: z.string().trim().max(280).nullable(),
-    }),
+    z
+      .object({
+        apelidoBalcao: z.string().trim().min(2).max(80),
+        saldoCentavos: z.number().int().positive().max(MAX_VALOR_CENTAVOS),
+        nomeReal: z.string().trim().max(120).nullable(),
+        whatsapp: z.string().trim().max(25).nullable(),
+        semWhatsapp: z.boolean(),
+        observacao: z.string().trim().max(280).nullable(),
+      })
+      .superRefine((data, ctx) => {
+        if (!data.semWhatsapp && data.whatsapp) {
+          const digitos = data.whatsapp.replace(/\D/g, '');
+          if (digitos.length < 10 || digitos.length > 13) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['whatsapp'],
+              message: `WhatsApp inválido para ${data.apelidoBalcao} (use DDD + número, 10 a 13 dígitos).`,
+            });
+          }
+        }
+      }),
   )
   .min(1, 'Nenhum item para importar.')
   .max(500, 'Limite máximo de 500 registros por lote.');
@@ -110,6 +133,139 @@ export async function criarClienteAction(input: {
   return { ok: true, clienteId: data.id };
 }
 
+export async function atualizarClienteAction(input: {
+  clienteId: string;
+  apelidoBalcao: string;
+  nomeReal?: string;
+  whatsapp?: string;
+  semWhatsapp?: boolean;
+}): Promise<{ ok: boolean; error?: string }> {
+  await exigirOperadorAtual();
+
+  if (!uuidSchema.safeParse(input.clienteId).success) {
+    return { ok: false, error: 'Cliente inválido.' };
+  }
+
+  const parsed = novoClienteSchema.safeParse({
+    apelidoBalcao: input.apelidoBalcao,
+    nomeReal: input.nomeReal,
+    whatsapp: input.whatsapp,
+    semWhatsapp: Boolean(input.semWhatsapp),
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('clientes')
+    .update({
+      apelido_balcao: parsed.data.apelidoBalcao,
+      nome_real: parsed.data.nomeReal || null,
+      whatsapp: parsed.data.semWhatsapp ? null : parsed.data.whatsapp || null,
+      sem_whatsapp: parsed.data.semWhatsapp,
+    })
+    .eq('id', input.clienteId)
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    if (error.code === '23505') {
+      return { ok: false, error: 'Este apelido de balcão já está em uso.' };
+    }
+    console.error('[Balcony] Erro ao atualizar cliente:', error);
+    return { ok: false, error: 'Não foi possível atualizar os dados do cliente.' };
+  }
+
+  if (!data) {
+    return { ok: false, error: 'Cliente não encontrado.' };
+  }
+
+  revalidatePath('/');
+  revalidatePath('/clientes');
+  revalidatePath('/extrato');
+  revalidatePath(`/clientes/${input.clienteId}`);
+  return { ok: true };
+}
+
+export async function lancarFiadoNovoClienteRapidoAction(input: {
+  apelidoBalcao: string;
+  valorTexto: string;
+  historicoCalculadora?: string;
+  retiradoPor?: string;
+}): Promise<{
+  ok: boolean;
+  error?: string;
+  novoSaldoCentavos?: number;
+}> {
+  const operador = await exigirOperadorAtual();
+  const parsed = novoClienteSchema.safeParse({
+    apelidoBalcao: input.apelidoBalcao,
+    nomeReal: '',
+    whatsapp: '',
+    semWhatsapp: false,
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Apelido inválido.' };
+  }
+
+  const valorRes = parseValorMonetarioPositivo(input.valorTexto, 'do fiado');
+  if (valorRes.error || valorRes.centavos == null) {
+    return { ok: false, error: valorRes.error };
+  }
+  const valorCentavos = valorRes.centavos;
+
+  const supabase = await createClient();
+  const { data: novoCliente, error: createError } = await supabase
+    .from('clientes')
+    .insert({
+      apelido_balcao: parsed.data.apelidoBalcao,
+      nome_real: null,
+      whatsapp: null,
+      sem_whatsapp: false,
+      created_by: operador.id,
+    })
+    .select('id')
+    .single();
+
+  if (createError) {
+    if (createError.code === '23505') {
+      return {
+        ok: false,
+        error: 'Este apelido já existe. Selecione o cliente na lista.',
+      };
+    }
+    console.error('[Balcony] Erro ao criar cliente rápido:', createError);
+    return { ok: false, error: 'Não foi possível criar o cliente rápido.' };
+  }
+
+  const historico = input.historicoCalculadora?.trim().slice(0, 500) || null;
+  const retiradoPor = input.retiradoPor?.trim().slice(0, 120) || null;
+
+  const { error: insertError } = await supabase.from('movimentos_fiado').insert({
+    cliente_id: novoCliente.id,
+    tipo: 'COMPRA',
+    valor_centavos: valorCentavos,
+    historico_calculadora: historico,
+    retirado_por: retiradoPor,
+    operador_id: operador.id,
+  });
+
+  if (insertError) {
+    console.error('[Balcony] Erro ao lançar fiado para cliente rápido:', insertError);
+    return {
+      ok: false,
+      error: 'Cliente criado, mas não foi possível lançar o valor. Tente selecioná-lo na lista.',
+    };
+  }
+
+  revalidatePath('/');
+  revalidatePath('/clientes');
+  revalidatePath('/extrato');
+  revalidatePath(`/clientes/${novoCliente.id}`);
+  return { ok: true, novoSaldoCentavos: valorCentavos };
+}
+
 export async function lancarFiadoAction(input: {
   clienteId: string;
   valorTexto: string;
@@ -130,15 +286,11 @@ export async function lancarFiadoAction(input: {
   const historico = input.historicoCalculadora?.trim().slice(0, 500) || null;
   const retiradoPor = input.retiradoPor?.trim().slice(0, 120) || null;
 
-  let valorCentavos: number;
-  try {
-    valorCentavos = parseReaisParaCentavos(input.valorTexto);
-    if (valorCentavos <= 0) {
-      return { ok: false, error: 'O valor do fiado deve ser maior que zero.' };
-    }
-  } catch (err: any) {
-    return { ok: false, error: err?.message ?? 'Valor inválido.' };
+  const valorRes = parseValorMonetarioPositivo(input.valorTexto, 'do fiado');
+  if (valorRes.error || valorRes.centavos == null) {
+    return { ok: false, error: valorRes.error };
   }
+  const valorCentavos = valorRes.centavos;
 
   const supabase = await createClient();
   const { data: clienteAtivo } = await supabase
@@ -181,12 +333,13 @@ export async function lancarFiadoAction(input: {
         valorCentavos,
         saldoAtualCentavos: novoSaldoCentavos,
         retiradoPor,
-        dataFormatada: formatarDataHoraAgora(),
+        dataFormatada: formatarDataHoraBR(),
       })
     : null;
 
   revalidatePath('/');
   revalidatePath('/clientes');
+  revalidatePath('/extrato');
   revalidatePath(`/clientes/${input.clienteId}`);
 
   return { ok: true, novoSaldoCentavos, whatsappLink };
@@ -203,22 +356,18 @@ export async function registrarVendaDiretaAction(input: {
   acrescimoCentavos?: number;
 }> {
   const operador = await exigirOperadorAtual();
-  const metodosValidos: MetodoDigital[] = ['PIX_NUBANK', 'PIX_PICPAY', 'DEBITO', 'CREDITO'];
+  const metodosValidos = METODOS_DIGITAIS.map((m) => m.id);
   if (!metodosValidos.includes(input.metodo)) {
     return { ok: false, error: 'Forma de pagamento digital inválida.' };
   }
 
   const historico = input.historicoCalculadora?.trim().slice(0, 500) || null;
 
-  let valorBaseCentavos: number;
-  try {
-    valorBaseCentavos = parseReaisParaCentavos(input.valorTexto);
-    if (valorBaseCentavos <= 0) {
-      return { ok: false, error: 'O valor da venda deve ser maior que zero.' };
-    }
-  } catch (err: any) {
-    return { ok: false, error: err?.message ?? 'Valor inválido.' };
+  const valorRes = parseValorMonetarioPositivo(input.valorTexto, 'da venda');
+  if (valorRes.error || valorRes.centavos == null) {
+    return { ok: false, error: valorRes.error };
   }
+  const valorBaseCentavos = valorRes.centavos;
 
   let taxaAplicadaPct = 0;
   let acrescimoCentavos = 0;
@@ -249,12 +398,14 @@ export async function registrarVendaDiretaAction(input: {
   }
 
   revalidatePath('/');
+  revalidatePath('/extrato');
   return { ok: true, valorBrutoCentavos, acrescimoCentavos };
 }
 
 export async function registrarBaixaFiadoAction(input: {
   clienteId: string;
   parcelas: ParcelaPagamentoInput[];
+  quitandoMovimentoId?: string | null;
 }): Promise<{
   ok: boolean;
   error?: string;
@@ -269,22 +420,35 @@ export async function registrarBaixaFiadoAction(input: {
     return { ok: false, error: 'Cliente inválido.' };
   }
 
+  const quitandoId = input.quitandoMovimentoId?.trim() || null;
+
+  if (quitandoId && !uuidSchema.safeParse(quitandoId).success) {
+    return { ok: false, error: 'Lançamento de fiado inválido.' };
+  }
+
   if (!Array.isArray(input.parcelas) || input.parcelas.length === 0 || input.parcelas.length > 20) {
     return { ok: false, error: 'Informe entre 1 e 20 parcelas de pagamento.' };
   }
 
+  const temCredito = input.parcelas.some((p) => p.metodo === 'CREDITO');
   const supabase = await createClient();
-  const { data: clienteRow } = await supabase
-    .from('vw_saldos_clientes')
-    .select('apelido_balcao, whatsapp, sem_whatsapp, saldo_centavos')
-    .eq('cliente_id', input.clienteId)
-    .maybeSingle();
+  const [{ data: clienteRow }, taxaCreditoPct] = await Promise.all([
+    supabase
+      .from('vw_saldos_clientes')
+      .select('apelido_balcao, whatsapp, sem_whatsapp, ativo, saldo_centavos')
+      .eq('cliente_id', input.clienteId)
+      .maybeSingle(),
+    temCredito ? getTaxaCreditoAtual() : Promise.resolve(5),
+  ]);
 
   if (!clienteRow) {
     return { ok: false, error: 'Cliente não encontrado.' };
   }
 
-  const taxaCreditoPct = await getTaxaCreditoAtual();
+  if (!clienteRow.ativo) {
+    return { ok: false, error: 'Cliente inativo.' };
+  }
+
   const saldoAtualCentavos = Number(clienteRow.saldo_centavos ?? 0);
 
   try {
@@ -308,11 +472,28 @@ export async function registrarBaixaFiadoAction(input: {
   const { data, error } = await supabase.rpc('rpc_registrar_baixa_fiado', {
     p_cliente_id: input.clienteId,
     p_parcelas: payloadRpc,
+    p_quitando_movimento_id: quitandoId,
   });
 
   if (error) {
     console.error('[Balcony] Erro na RPC de baixa:', error);
-    return { ok: false, error: 'Não foi possível registrar o pagamento. Verifique o saldo e tente novamente.' };
+    const msg = error.message ?? '';
+    if (msg.includes('Este lançamento já foi pago')) {
+      return { ok: false, error: 'Este lançamento já foi pago.' };
+    }
+    if (msg.includes('Lançamento de fiado alvo não encontrado')) {
+      return { ok: false, error: 'Lançamento de fiado não encontrado.' };
+    }
+    if (msg.includes('já estornado')) {
+      return { ok: false, error: 'Não é possível pagar um lançamento já estornado.' };
+    }
+    if (msg.includes('excede a dívida atual')) {
+      return { ok: false, error: 'O valor informado excede a dívida atual.' };
+    }
+    return {
+      ok: false,
+      error: 'Não foi possível registrar o pagamento. Verifique o saldo e tente novamente.',
+    };
   }
 
   const saldoRestanteCentavos = Number(data?.saldo_restante_centavos ?? 0);
@@ -326,11 +507,12 @@ export async function registrarBaixaFiadoAction(input: {
     acao: 'PAGAMENTO',
     valorCentavos: totalAbatidoCentavos,
     saldoAtualCentavos: saldoRestanteCentavos,
-    dataFormatada: formatarDataHoraAgora(),
+    dataFormatada: formatarDataHoraBR(),
   });
 
   revalidatePath('/');
   revalidatePath('/clientes');
+  revalidatePath('/extrato');
   revalidatePath(`/clientes/${input.clienteId}`);
 
   return {
@@ -347,7 +529,7 @@ export async function estornarMovimentoAction(input: {
   clienteId: string;
   motivo: string;
 }): Promise<{ ok: boolean; error?: string }> {
-  const operador = await exigirOperadorAtual();
+  await exigirOperadorAtual();
 
   if (
     !uuidSchema.safeParse(input.movimentoId).success ||
@@ -362,40 +544,33 @@ export async function estornarMovimentoAction(input: {
   }
 
   const supabase = await createClient();
-  const { data: alvo } = await supabase
-    .from('movimentos_fiado')
-    .select('id, cliente_id, tipo, valor_centavos')
-    .eq('id', input.movimentoId)
-    .eq('cliente_id', input.clienteId)
-    .maybeSingle();
-
-  if (!alvo) {
-    return { ok: false, error: 'Lançamento não encontrado.' };
-  }
-
-  if (alvo.tipo === 'ESTORNO') {
-    return { ok: false, error: 'Não é permitido estornar um registro que já é estorno.' };
-  }
-
-  const { error } = await supabase.from('movimentos_fiado').insert({
-    cliente_id: alvo.cliente_id,
-    tipo: 'ESTORNO',
-    valor_centavos: -Number(alvo.valor_centavos),
-    estorno_de_id: alvo.id,
-    motivo_estorno: motivoLimpo,
-    operador_id: operador.id,
+  const { error } = await supabase.rpc('rpc_estornar_movimento', {
+    p_cliente_id: input.clienteId,
+    p_movimento_id: input.movimentoId,
+    p_motivo: motivoLimpo,
   });
 
   if (error) {
-    if (error.code === '23505') {
+    console.error('[Balcony] Erro ao estornar movimento:', error);
+    const msg = error.message ?? '';
+    if (error.code === '23505' || msg.includes('estornado anteriormente')) {
       return { ok: false, error: 'Este lançamento já foi estornado anteriormente.' };
     }
-    console.error('[Balcony] Erro ao estornar movimento:', error);
+    if (msg.includes('Reverta primeiro o pagamento')) {
+      return {
+        ok: false,
+        error: 'Reverta primeiro o pagamento vinculado a este fiado.',
+      };
+    }
+    if (msg.includes('não encontrado')) {
+      return { ok: false, error: 'Lançamento não encontrado.' };
+    }
     return { ok: false, error: 'Não foi possível estornar o lançamento.' };
   }
 
   revalidatePath('/');
   revalidatePath('/clientes');
+  revalidatePath('/extrato');
   revalidatePath(`/clientes/${input.clienteId}`);
   return { ok: true };
 }
@@ -447,11 +622,18 @@ export async function confirmarImportacaoJsonAction(
 
   if (error) {
     console.error('[Balcony] Erro na RPC de importação JSON:', error);
+    if ((error.message ?? '').includes('inativo')) {
+      return {
+        ok: false,
+        error: 'Um ou mais clientes referenciados na importação estão inativos.',
+      };
+    }
     return { ok: false, error: 'Falha ao importar os saldos iniciais. Revise os itens e tente novamente.' };
   }
 
   revalidatePath('/');
   revalidatePath('/clientes');
+  revalidatePath('/extrato');
   revalidatePath('/importar');
 
   return {
