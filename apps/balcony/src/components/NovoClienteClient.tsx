@@ -85,6 +85,7 @@ export function NovoClienteClient() {
               <input
                 id="apelido"
                 type="text"
+                enterKeyHint="done"
                 autoFocus
                 required
                 minLength={2}
@@ -106,6 +107,7 @@ export function NovoClienteClient() {
               <input
                 id="nome-real"
                 type="text"
+                enterKeyHint="done"
                 maxLength={120}
                 value={nomeReal}
                 onChange={(e) => setNomeReal(e.target.value)}
@@ -126,6 +128,7 @@ export function NovoClienteClient() {
                   id="whatsapp"
                   type="tel"
                   inputMode="tel"
+                  enterKeyHint="done"
                   maxLength={25}
                   value={whatsapp}
                   onChange={(e) => setWhatsapp(e.target.value)}
@@ -155,6 +158,7 @@ export function NovoClienteClient() {
               <input
                 id="obs"
                 type="text"
+                enterKeyHint="done"
                 maxLength={280}
                 value={observacoes}
                 onChange={(e) => setObservacoes(e.target.value)}

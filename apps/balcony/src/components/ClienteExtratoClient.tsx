@@ -86,6 +86,7 @@ function ClienteEditarForm({
         <input
           id="edit-nome-real"
           type="text"
+          enterKeyHint="done"
           maxLength={120}
           value={nomeReal}
           onChange={(e) => setNomeReal(e.target.value)}
@@ -105,6 +106,7 @@ function ClienteEditarForm({
           <input
             id="edit-whatsapp"
             type="tel"
+            enterKeyHint="done"
             maxLength={25}
             value={whatsapp}
             onChange={(e) => setWhatsapp(e.target.value)}
@@ -728,6 +730,7 @@ export function ClienteExtratoClient({
                       aria-label="Valor a abater da dívida"
                       type="text"
                       inputMode="decimal"
+                      enterKeyHint="done"
                       readOnly={pagamentoTravado}
                       value={linha.valorTexto}
                       onChange={(e) => {
@@ -805,6 +808,7 @@ export function ClienteExtratoClient({
               id="valor-compra"
               type="text"
               inputMode="decimal"
+              enterKeyHint="done"
               required
               value={valorCompra}
               onChange={(e) => setValorCompra(e.target.value)}
@@ -819,6 +823,7 @@ export function ClienteExtratoClient({
             <input
               id="retirado-cliente"
               type="text"
+              enterKeyHint="done"
               maxLength={120}
               value={retiradoPor}
               onChange={(e) => setRetiradoPor(e.target.value)}
@@ -866,6 +871,7 @@ export function ClienteExtratoClient({
             <input
               id={`motivo-${movEstornoSelecionado.id}`}
               type="text"
+              enterKeyHint="done"
               autoFocus
               maxLength={280}
               value={motivoEstorno}

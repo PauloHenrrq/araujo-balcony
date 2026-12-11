@@ -59,6 +59,7 @@ export function ClientesClient({ clientes }: ClientesClientProps) {
           <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[var(--muted)]" />
           <input
             type="text"
+            enterKeyHint="done"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Buscar por apelido ou nome..."

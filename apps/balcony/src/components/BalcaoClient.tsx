@@ -672,6 +672,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
                 <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[var(--ink)]/70" />
                 <input
                   type="text"
+                  enterKeyHint="done"
                   maxLength={80}
                   value={buscaCliente}
                   onChange={(e) => {
@@ -716,6 +717,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
                 <input
                   id="retirado-por"
                   type="text"
+                  enterKeyHint="done"
                   maxLength={120}
                   value={retiradoPor}
                   onChange={(e) => setRetiradoPor(e.target.value)}
