@@ -51,4 +51,8 @@
   - Decisions: Ignorados `.kombai/` e `UI-UX-REFERENCE.md` no `.gitignore` local; removido `client.ts` não utilizado e endurecido RLS/auth/performance em banco e UI.
   - Workflows: `/review` (sub-agentes Segurança + Desempenho/SOLID), `/gate` (`🟡 RESSALVAS`, 0 FAILs), `/log`
   - Next: Executar commits atômicos via `/commit` e validar deploy em Vercel + Supabase.
+- [2026-12-11] fix: Compensação de teclado mobile, enterKeyHint="done" e loading skeleton
+  - What: Ajustado AppShell com visualViewport resize + blur em inputs fora de form, adicionado enterKeyHint="done" nos campos mobile e criado src/app/loading.tsx com prefetch na navegação (14/14 Vitest, eslint e next build PASS).
+  - Workflows: /gate (🟢 LIBERADO), /log, /commit
+  - Next: Publicação automática na Vercel após push em main.
 <!-- LOG_END -->
