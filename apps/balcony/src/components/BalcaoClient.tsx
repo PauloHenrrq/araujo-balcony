@@ -766,19 +766,30 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
                 {n}
               </button>
             ))}
-            <button
-              type="button"
-              disabled={isPending}
-              onClick={() => aplicarOperador('+')}
-              aria-label="Somar"
-              className={`min-h-[46px] rounded-xl border font-mono text-xl font-bold transition active:scale-95 disabled:opacity-50 ${
-                operadorPendente === '+'
-                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
-                  : 'border-[var(--accent)]/30 bg-[var(--accent-soft)] text-[var(--accent)]'
-              }`}
-            >
-              +
-            </button>
+            <div className="col-start-4 row-start-3 row-span-3 flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => aplicarOperador('+')}
+                aria-label="Somar"
+                className={`flex flex-1 items-center justify-center rounded-xl border font-mono text-2xl font-bold transition active:scale-95 disabled:opacity-50 ${
+                  operadorPendente === '+'
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
+                    : 'border-[var(--accent)]/30 bg-[var(--accent-soft)] text-[var(--accent)]'
+                }`}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={calcularIgual}
+                aria-label="Calcular total"
+                className="flex flex-1 items-center justify-center rounded-xl bg-[var(--accent)] font-mono text-2xl font-bold text-[var(--on-accent)] transition active:scale-95 disabled:opacity-40"
+              >
+                =
+              </button>
+            </div>
 
             {['1', '2', '3'].map((n) => (
               <button
@@ -791,15 +802,6 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
                 {n}
               </button>
             ))}
-            <button
-              type="button"
-              disabled={isPending}
-              onClick={calcularIgual}
-              aria-label="Calcular total"
-              className="row-span-2 flex min-h-[100px] items-center justify-center rounded-xl bg-[var(--accent)] font-mono text-2xl font-bold text-[var(--on-accent)] transition active:scale-95 disabled:opacity-40"
-            >
-              =
-            </button>
 
             <button
               type="button"
