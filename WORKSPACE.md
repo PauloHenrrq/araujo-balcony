@@ -55,4 +55,8 @@
   - What: Ajustado AppShell com visualViewport resize + blur em inputs fora de form, adicionado enterKeyHint="done" nos campos mobile e criado src/app/loading.tsx com prefetch na navegação (14/14 Vitest, eslint e next build PASS).
   - Workflows: /gate (🟢 LIBERADO), /log, /commit
   - Next: Publicação automática na Vercel após push em main.
+- [2026-12-14] feat: Venda Direta com Dinheiro e calculadora com precedência (+, −, ×, ÷)
+  - What: Adicionada migration `0008_venda_direta_dinheiro.sql`, suporte a `DINHEIRO` em Venda Direta (grade 2×2), calculadora estilo celular (`4×5` + fitinha abaixo) com precedência matemática (`×`/`÷` antes de `+`/`−`) e testes (`15/15` Vitest, `eslint` e `next build` PASS).
+  - Workflows: QA sub-agente sem contexto (`bb1f9bc6`), `/log`, `/commit`
+  - Next: Deploy automático na Vercel via `git push origin main`.
 <!-- LOG_END -->
