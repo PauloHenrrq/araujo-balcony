@@ -12,6 +12,7 @@ import {
   avaliarFitinhaCalculadora,
   formatarCentavosParaBRL,
   parseReaisParaCentavos,
+  resolverParcialAoOperar,
 } from '@/core/money';
 import { DomainError, MovimentoFiado } from '@/types/balcony';
 
@@ -35,6 +36,17 @@ describe('Core Financeiro — Money & Calculadora (US-03)', () => {
     expect(res.totalCentavos).toBe(1800);
     expect(res.fitinhaNormalizada).toBe('10.00 + 5.50 + 2.50');
     expect(res.itensCentavos).toEqual([1000, 550, 250]);
+  });
+
+  it('aplica precedência matemática (× e ÷ antes de + e −) e cálculo parcial de visor', () => {
+    expect(avaliarFitinhaCalculadora('10 + 3 × 2').totalCentavos).toBe(1600);
+    expect(avaliarFitinhaCalculadora('10 − 2,50').totalCentavos).toBe(750);
+    expect(avaliarFitinhaCalculadora('10 ÷ 3').totalCentavos).toBe(333);
+    expect(() => avaliarFitinhaCalculadora('10 ÷ 0')).toThrowError(DomainError);
+
+    expect(resolverParcialAoOperar(['1', '+'], '2', '+')).toBe(300);
+    expect(resolverParcialAoOperar(['10', '+'], '3', '*')).toBe(300);
+    expect(resolverParcialAoOperar(['10', '+', '3', '*'], '2', '+')).toBe(1600);
   });
 
   it('aplica +5% no Crédito com precisão em centavos ímpares e limites de taxa (US-03 Cenário 2)', () => {
