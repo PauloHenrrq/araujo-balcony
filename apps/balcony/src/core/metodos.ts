@@ -18,6 +18,7 @@ export const METODOS_DIGITAIS: Array<{ id: MetodoDigital; label: string }> = [
   { id: 'PIX', label: 'Pix' },
   { id: 'DEBITO', label: 'Débito' },
   { id: 'CREDITO', label: 'Crédito' },
+  { id: 'DINHEIRO', label: 'Dinheiro' },
 ];
 
 export function labelMetodo(metodo: string): string {

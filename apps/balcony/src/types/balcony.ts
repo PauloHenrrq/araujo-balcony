@@ -4,7 +4,7 @@ export type MetodoPagamento =
   | 'DEBITO'
   | 'CREDITO';
 
-export type MetodoDigital = Exclude<MetodoPagamento, 'DINHEIRO'>;
+export type MetodoDigital = MetodoPagamento;
 
 export type TipoMovimentoFiado =
   | 'COMPRA'
