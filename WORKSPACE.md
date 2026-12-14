@@ -59,4 +59,8 @@
   - What: Adicionada migration `0008_venda_direta_dinheiro.sql`, suporte a `DINHEIRO` em Venda Direta (grade 2×2), calculadora estilo celular (`4×5` + fitinha abaixo) com precedência matemática (`×`/`÷` antes de `+`/`−`) e testes (`15/15` Vitest, `eslint` e `next build` PASS).
   - Workflows: QA sub-agente sem contexto (`bb1f9bc6`), `/log`, `/commit`
   - Next: Deploy automático na Vercel via `git push origin main`.
+- [2026-12-14] style: Equalização de tamanho dos botões `+` e `=` na calculadora
+  - What: Agrupados `+` e `=` em `col-start-4 row-start-3 row-span-3 flex flex-col gap-2` com `flex-1` em `BalcaoClient.tsx` (`15/15` Vitest, `eslint` e `next build` PASS).
+  - Workflows: `/gate` (🟢 PASS), `/log`, `/commit`
+  - Next: Deploy automático na Vercel via `git push origin main`.
 <!-- LOG_END -->
