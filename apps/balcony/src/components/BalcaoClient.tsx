@@ -7,7 +7,6 @@ import {
   MessageCircle,
   NotebookPen,
   Pencil,
-  Plus,
   Search,
   X,
 } from 'lucide-react';
@@ -25,7 +24,12 @@ import {
   avaliarFitinhaCalculadora,
   formatarCentavosParaBRL,
   formatarCentavosParaInput,
+  formatarCentavosVisor,
+  normalizarOperadorCalc,
+  type OperadorCalc,
   parseReaisParaCentavos,
+  resolverParcialAoOperar,
+  simboloOperadorCalc,
 } from '@/core/money';
 import type { ClienteComSaldo } from '@/lib/supabase/queries';
 import type { MetodoDigital } from '@/types/balcony';
@@ -36,8 +40,11 @@ interface BalcaoClientProps {
 }
 
 export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
-  const [itens, setItens] = useState<string[]>([]);
-  const [entradaAtual, setEntradaAtual] = useState<string>('');
+  const [tokens, setTokens] = useState<string[]>([]);
+  const [visor, setVisor] = useState<string>('0');
+  const [substituirVisor, setSubstituirVisor] = useState<boolean>(true);
+  const [ultimoFoiIgual, setUltimoFoiIgual] = useState<boolean>(false);
+  const [ultimaFitinha, setUltimaFitinha] = useState<string>('');
   const [modoAcao, setModoAcao] = useState<'NENHUM' | 'FIADO' | 'VENDA_DIGITAL'>('NENHUM');
   const [buscaCliente, setBuscaCliente] = useState('');
   const [clienteSelecionadoId, setClienteSelecionadoId] = useState<string>('');
@@ -52,13 +59,54 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
   const [confirmarLimpar, setConfirmarLimpar] = useState(false);
   const fitinhaRef = useRef<HTMLDivElement | null>(null);
 
-  const totalItens = itens.length + (entradaAtual.trim() ? 1 : 0);
+  const operadorPendente: OperadorCalc | null = useMemo(() => {
+    if (!substituirVisor || ultimoFoiIgual || tokens.length === 0) return null;
+    return normalizarOperadorCalc(tokens[tokens.length - 1]);
+  }, [tokens, substituirVisor, ultimoFoiIgual]);
+
+  const totalItens = useMemo(() => {
+    const opsNaExpressao = ultimaFitinha
+      ? ultimaFitinha.split(/\s+[+−×÷]\s+/).length
+      : Math.ceil(tokens.length / 2) + (substituirVisor ? 0 : 1);
+    return opsNaExpressao;
+  }, [tokens, substituirVisor, ultimaFitinha]);
+
   const confirmandoLimpar = confirmarLimpar && totalItens > 3;
 
+  const formatarTokensParaExibicao = useCallback((lista: string[]) => {
+    return lista
+      .map((t) => {
+        const op = normalizarOperadorCalc(t);
+        return op ? simboloOperadorCalc(op) : t;
+      })
+      .join(' ');
+  }, []);
+
   const expressaoCompleta = useMemo(() => {
-    const todas = [...itens, ...(entradaAtual.trim() ? [entradaAtual.trim()] : [])];
-    return todas.join(' + ');
-  }, [itens, entradaAtual]);
+    if (ultimoFoiIgual && ultimaFitinha) {
+      return ultimaFitinha;
+    }
+    if (tokens.length === 0 && substituirVisor && visor === '0') {
+      return '';
+    }
+    const lista = substituirVisor ? tokens : [...tokens, visor];
+    return formatarTokensParaExibicao(lista);
+  }, [tokens, visor, substituirVisor, ultimoFoiIgual, ultimaFitinha, formatarTokensParaExibicao]);
+
+  const expressaoAvaliavel = useMemo(() => {
+    if (ultimoFoiIgual) {
+      return ultimaFitinha || visor;
+    }
+    if (tokens.length === 0 && substituirVisor && visor === '0') {
+      return '';
+    }
+    const lista = substituirVisor
+      ? normalizarOperadorCalc(tokens[tokens.length - 1] ?? '')
+        ? tokens.slice(0, -1)
+        : tokens
+      : [...tokens, visor];
+    return lista.join(' ');
+  }, [tokens, visor, substituirVisor, ultimoFoiIgual, ultimaFitinha]);
 
   // Mantém a fitinha acompanhando automaticamente o último número à direita
   useEffect(() => {
@@ -69,20 +117,20 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
   }, [expressaoCompleta]);
 
   const calculoAtual = useMemo(() => {
-    if (!expressaoCompleta) {
+    if (!expressaoAvaliavel) {
       return { totalCentavos: 0, fitinha: '', valido: false };
     }
     try {
-      const res = avaliarFitinhaCalculadora(expressaoCompleta);
+      const res = avaliarFitinhaCalculadora(expressaoAvaliavel);
       return {
         totalCentavos: res.totalCentavos,
-        fitinha: res.fitinhaNormalizada,
+        fitinha: expressaoCompleta || res.fitinhaNormalizada,
         valido: res.totalCentavos > 0,
       };
     } catch {
       return { totalCentavos: 0, fitinha: expressaoCompleta, valido: false };
     }
-  }, [expressaoCompleta]);
+  }, [expressaoAvaliavel, expressaoCompleta]);
 
   const previewCredito = useMemo(() => {
     if (!calculoAtual.valido) return null;
@@ -121,60 +169,156 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
       .map((item) => item.cliente);
   }, [clientesOrdenados, buscaCliente]);
 
-  const adicionarDigito = useCallback((digito: string) => {
-    setErro(null);
-    setSucesso(null);
-    setConfirmarLimpar(false);
-    setEntradaAtual((prev) => {
-      if (digito === ',' && prev.includes(',')) return prev;
-      if (digito === ',' && prev === '') return '0,';
-      return `${prev}${digito}`;
-    });
-  }, []);
+  const adicionarDigito = useCallback(
+    (digito: string) => {
+      setErro(null);
+      setSucesso(null);
+      setConfirmarLimpar(false);
 
-  const entradaAtualCentavos = useMemo(() => {
-    if (!entradaAtual.trim()) return 0;
-    try {
-      return parseReaisParaCentavos(entradaAtual);
-    } catch {
-      return 0;
-    }
-  }, [entradaAtual]);
-
-  const somarItem = useCallback(() => {
-    setErro(null);
-    setConfirmarLimpar(false);
-    if (!entradaAtual.trim()) return;
-    try {
-      const centavos = parseReaisParaCentavos(entradaAtual);
-      if (centavos <= 0) {
-        setErro('Cada item somado deve ser maior que zero.');
+      if (ultimoFoiIgual) {
+        setTokens([]);
+        setUltimaFitinha('');
+        setUltimoFoiIgual(false);
+        setSubstituirVisor(false);
+        setVisor(digito === ',' ? '0,' : digito);
         return;
       }
-      setItens((prev) => [...prev, entradaAtual.trim()]);
-      setEntradaAtual('');
+
+      if (substituirVisor) {
+        setSubstituirVisor(false);
+        setVisor(digito === ',' ? '0,' : digito);
+        return;
+      }
+
+      setVisor((prev) => {
+        if (digito === ',') {
+          return prev.includes(',') ? prev : `${prev},`;
+        }
+        if (prev === '0') return digito;
+        const partes = prev.split(',');
+        if (partes[1] !== undefined && partes[1].length >= 2) return prev;
+        if (prev.length >= 10) return prev;
+        return `${prev}${digito}`;
+      });
+    },
+    [substituirVisor, ultimoFoiIgual],
+  );
+
+  const aplicarOperador = useCallback(
+    (op: OperadorCalc) => {
+      setErro(null);
+      setSucesso(null);
+      setConfirmarLimpar(false);
+
+      if (ultimoFoiIgual) {
+        if (visor.startsWith('-')) {
+          setErro('Não é possível continuar uma conta a partir de valor negativo.');
+          return;
+        }
+        setTokens([visor, op]);
+        setUltimaFitinha('');
+        setUltimoFoiIgual(false);
+        setSubstituirVisor(true);
+        return;
+      }
+
+      // Se acabou de apertar um sinal e apertou outro (ou o mesmo) sem digitar número
+      if (substituirVisor && tokens.length > 0 && normalizarOperadorCalc(tokens[tokens.length - 1])) {
+        const base = tokens.slice(0, -1);
+        const ultimoNum = base[base.length - 1] ?? visor;
+        const baseSemUltimo = base.slice(0, -1);
+        try {
+          const parcial = resolverParcialAoOperar(baseSemUltimo, ultimoNum, op);
+          setVisor(formatarCentavosVisor(parcial));
+        } catch {
+          // mantém visor atual
+        }
+        setTokens([...base, op]);
+        return;
+      }
+
+      // Primeiro número ainda em 0 sem nada digitado
+      if (tokens.length === 0 && substituirVisor) {
+        try {
+          if (parseReaisParaCentavos(visor) <= 0) return;
+        } catch {
+          return;
+        }
+      }
+
+      try {
+        const parcial = resolverParcialAoOperar(tokens, visor, op);
+        setTokens((prev) => [...prev, visor, op]);
+        setVisor(formatarCentavosVisor(parcial));
+        setSubstituirVisor(true);
+      } catch (e: unknown) {
+        setErro(e instanceof Error ? e.message : 'Operação inválida.');
+      }
+    },
+    [tokens, visor, substituirVisor, ultimoFoiIgual],
+  );
+
+  const calcularIgual = useCallback(() => {
+    setErro(null);
+    setConfirmarLimpar(false);
+
+    if (ultimoFoiIgual) return;
+    const lista = substituirVisor
+      ? normalizarOperadorCalc(tokens[tokens.length - 1] ?? '')
+        ? tokens.slice(0, -1)
+        : tokens
+      : [...tokens, visor];
+
+    if (lista.length === 0) return;
+
+    try {
+      const res = avaliarFitinhaCalculadora(lista.join(' '));
+      setUltimaFitinha(formatarTokensParaExibicao(lista));
+      setTokens([]);
+      setVisor(formatarCentavosVisor(res.totalCentavos));
+      setSubstituirVisor(true);
+      setUltimoFoiIgual(true);
     } catch (e: unknown) {
-      setErro(e instanceof Error ? e.message : 'Valor inválido.');
+      setErro(e instanceof Error ? e.message : 'Não foi possível calcular.');
     }
-  }, [entradaAtual]);
+  }, [tokens, visor, substituirVisor, ultimoFoiIgual, formatarTokensParaExibicao]);
 
   const apagarUltimo = useCallback(() => {
     setErro(null);
     setConfirmarLimpar(false);
-    if (entradaAtual.length > 0) {
-      setEntradaAtual((prev) => prev.slice(0, -1));
+
+    if (ultimoFoiIgual) {
+      setUltimaFitinha('');
+      setUltimoFoiIgual(false);
+      setVisor('0');
+      setSubstituirVisor(true);
       return;
     }
-    if (itens.length > 0) {
-      const ultimo = itens[itens.length - 1];
-      setItens((prev) => prev.slice(0, -1));
-      setEntradaAtual(ultimo);
+
+    if (!substituirVisor) {
+      if (visor.length > 1) {
+        setVisor((prev) => prev.slice(0, -1));
+      } else {
+        setVisor('0');
+        setSubstituirVisor(true);
+      }
+      return;
     }
-  }, [entradaAtual, itens]);
+
+    if (tokens.length >= 2) {
+      const anterior = tokens[tokens.length - 2];
+      setTokens((prev) => prev.slice(0, -2));
+      setVisor(anterior);
+      setSubstituirVisor(false);
+    }
+  }, [tokens, visor, substituirVisor, ultimoFoiIgual]);
 
   const limparTudo = useCallback(() => {
-    setItens([]);
-    setEntradaAtual('');
+    setTokens([]);
+    setVisor('0');
+    setSubstituirVisor(true);
+    setUltimoFoiIgual(false);
+    setUltimaFitinha('');
     setErro(null);
     setConfirmarLimpar(false);
     setModoAcao('NENHUM');
@@ -213,11 +357,15 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
       } else if (e.key === ',' || e.key === '.') {
         e.preventDefault();
         adicionarDigito(',');
-      } else if (e.key === '+' || e.key === 'Enter') {
-        if (entradaAtualCentavos > 0) {
-          e.preventDefault();
-          somarItem();
-        }
+      } else if (e.key === '+' || e.key === '-' || e.key === '*' || e.key === '/') {
+        e.preventDefault();
+        aplicarOperador(e.key);
+      } else if (e.key === 'x' || e.key === 'X') {
+        e.preventDefault();
+        aplicarOperador('*');
+      } else if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        calcularIgual();
       } else if (e.key === 'Backspace') {
         e.preventDefault();
         apagarUltimo();
@@ -264,7 +412,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
 
     const apelidoNovo = termoBuscaLimpo;
     const totalRegistrado = calculoAtual.totalCentavos;
-    const historico = itens.length > 0 ? calculoAtual.fitinha : undefined;
+    const historico = totalItens > 1 ? calculoAtual.fitinha : undefined;
     setErro(null);
     startTransition(async () => {
       try {
@@ -304,7 +452,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
     const cliente = clientes.find((c) => c.clienteId === clienteSelecionadoId);
     const totalRegistrado = calculoAtual.totalCentavos;
     const valorReais = formatarCentavosParaInput(totalRegistrado);
-    const historico = itens.length > 0 ? calculoAtual.fitinha : undefined;
+    const historico = totalItens > 1 ? calculoAtual.fitinha : undefined;
 
     startTransition(async () => {
       try {
@@ -338,7 +486,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
     }
     const totalRegistrado = calculoAtual.totalCentavos;
     const valorReais = formatarCentavosParaInput(totalRegistrado);
-    const historico = itens.length > 0 ? calculoAtual.fitinha : undefined;
+    const historico = totalItens > 1 ? calculoAtual.fitinha : undefined;
 
     startTransition(async () => {
       try {
@@ -416,7 +564,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
         </p>
       )}
 
-      {/* Valor superior centralizado e 35% maior no Mobile durante Fiado ou Venda Digital */}
+      {/* Valor superior centralizado e 35% maior no Mobile durante Fiado ou Venda Direta */}
       {modoAcao !== 'NENHUM' && (
         <section className="flex flex-col items-center justify-center rounded-2xl border border-[var(--line-soft)] bg-[var(--surface)] px-4 py-5 text-center shadow-sm md:hidden">
           <span className="font-display text-[40.5px] font-bold leading-none tabular-nums text-[var(--ink)]">
@@ -444,69 +592,46 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
             </span>
           </div>
 
-          {/* Linha da Fitinha arrastável que acompanha automaticamente o último número à direita */}
+          {/* Visor principal estilo calculadora (somente display, sem <input>) */}
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--bg)] px-3 py-2.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  {operadorPendente ? 'Parcial' : 'Total'}
+                </span>
+                {operadorPendente && (
+                  <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent)]">
+                    {simboloOperadorCalc(operadorPendente)}
+                  </span>
+                )}
+              </div>
+              <span className="block truncate font-display text-3xl font-bold leading-tight tabular-nums text-[var(--ink)]">
+                R$ {visor}
+              </span>
+            </div>
+
+            {calculoAtual.valido && tokens.length > 0 && !ultimoFoiIgual && (
+              <div className="shrink-0 text-right">
+                <span className="block text-[9px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  Total final
+                </span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-[var(--muted)]">
+                  {formatarCentavosParaBRL(calculoAtual.totalCentavos)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Linha da Fitinha logo abaixo do visor, acompanhando o último número à direita */}
           <div
             ref={fitinhaRef}
-            className="h-[26px] overflow-x-auto whitespace-nowrap font-mono text-[13.2px] leading-[26px] text-[var(--muted)]"
+            className="mt-1.5 h-[24px] overflow-x-auto whitespace-nowrap px-0.5 font-mono text-[13.2px] leading-[24px] text-[var(--muted)]"
           >
-            {expressaoCompleta || 'Use o teclado abaixo para somar'}
+            {expressaoCompleta || 'Use o teclado abaixo para calcular'}
           </div>
 
-          {/* Total + Item Atual (somente display, sem <input>) */}
-          <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--bg)] px-3 py-2.5">
-            <div>
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                Total
-              </span>
-              <span className="font-display text-3xl font-bold leading-none tabular-nums text-[var(--ink)]">
-                {formatarCentavosParaBRL(calculoAtual.totalCentavos)}
-              </span>
-            </div>
-
-            <div className="text-right">
-              <span className="block text-[8.5px] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                Item atual
-              </span>
-              <span className="font-mono text-[15.3px] font-semibold tabular-nums text-[var(--ink)]">
-                {entradaAtual || '0,00'}
-              </span>
-            </div>
-          </div>
-
-          {/* Teclado 4x4 exclusivo */}
-          <div className="mt-3 grid grid-cols-4 gap-2">
-            {['7', '8', '9'].map((n) => (
-              <button
-                key={n}
-                type="button"
-                disabled={isPending}
-                onClick={() => adicionarDigito(n)}
-                className="min-h-[48px] rounded-xl border border-[var(--line-soft)] bg-[var(--card)] font-mono text-lg font-semibold text-[var(--ink)] active:scale-95 disabled:opacity-50"
-              >
-                {n}
-              </button>
-            ))}
-            <button
-              type="button"
-              disabled={isPending}
-              onClick={apagarUltimo}
-              aria-label="Apagar"
-              className="flex min-h-[48px] items-center justify-center rounded-xl bg-[var(--elev)] text-[var(--ink)] active:scale-95 disabled:opacity-50"
-            >
-              <Delete className="h-5 w-5" />
-            </button>
-
-            {['4', '5', '6'].map((n) => (
-              <button
-                key={n}
-                type="button"
-                disabled={isPending}
-                onClick={() => adicionarDigito(n)}
-                className="min-h-[48px] rounded-xl border border-[var(--line-soft)] bg-[var(--card)] font-mono text-lg font-semibold text-[var(--ink)] active:scale-95 disabled:opacity-50"
-              >
-                {n}
-              </button>
-            ))}
+          {/* Teclado 4x5 estilo calculadora */}
+          <div className="mt-2.5 grid grid-cols-4 gap-2">
             <button
               type="button"
               disabled={isPending}
@@ -516,13 +641,98 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
                   ? 'Confirmar limpeza de todos os itens'
                   : 'Limpar calculadora'
               }
-              className={`min-h-[48px] rounded-xl text-xs font-semibold uppercase transition active:scale-95 disabled:opacity-50 ${
+              className={`min-h-[46px] rounded-xl text-xs font-semibold uppercase transition active:scale-95 disabled:opacity-50 ${
                 confirmandoLimpar
                   ? 'bg-[var(--accent)] text-[var(--on-accent)] ring-2 ring-[var(--accent)]/30'
                   : 'bg-[var(--elev)] text-[var(--muted)]'
               }`}
             >
               {confirmandoLimpar ? 'Limpar?' : 'Limpar'}
+            </button>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={apagarUltimo}
+              aria-label="Apagar"
+              className="flex min-h-[46px] items-center justify-center rounded-xl bg-[var(--elev)] text-[var(--ink)] active:scale-95 disabled:opacity-50"
+            >
+              <Delete className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => aplicarOperador('/')}
+              aria-label="Dividir"
+              className={`min-h-[46px] rounded-xl border font-mono text-xl font-bold transition active:scale-95 disabled:opacity-50 ${
+                operadorPendente === '/'
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
+                  : 'border-[var(--line-soft)] bg-[var(--elev)] text-[var(--ink)]'
+              }`}
+            >
+              ÷
+            </button>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => aplicarOperador('*')}
+              aria-label="Multiplicar"
+              className={`min-h-[46px] rounded-xl border font-mono text-xl font-bold transition active:scale-95 disabled:opacity-50 ${
+                operadorPendente === '*'
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
+                  : 'border-[var(--line-soft)] bg-[var(--elev)] text-[var(--ink)]'
+              }`}
+            >
+              ×
+            </button>
+
+            {['7', '8', '9'].map((n) => (
+              <button
+                key={n}
+                type="button"
+                disabled={isPending}
+                onClick={() => adicionarDigito(n)}
+                className="min-h-[46px] rounded-xl border border-[var(--line-soft)] bg-[var(--card)] font-mono text-lg font-semibold text-[var(--ink)] active:scale-95 disabled:opacity-50"
+              >
+                {n}
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => aplicarOperador('-')}
+              aria-label="Subtrair"
+              className={`min-h-[46px] rounded-xl border font-mono text-xl font-bold transition active:scale-95 disabled:opacity-50 ${
+                operadorPendente === '-'
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
+                  : 'border-[var(--line-soft)] bg-[var(--elev)] text-[var(--ink)]'
+              }`}
+            >
+              −
+            </button>
+
+            {['4', '5', '6'].map((n) => (
+              <button
+                key={n}
+                type="button"
+                disabled={isPending}
+                onClick={() => adicionarDigito(n)}
+                className="min-h-[46px] rounded-xl border border-[var(--line-soft)] bg-[var(--card)] font-mono text-lg font-semibold text-[var(--ink)] active:scale-95 disabled:opacity-50"
+              >
+                {n}
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => aplicarOperador('+')}
+              aria-label="Somar"
+              className={`min-h-[46px] rounded-xl border font-mono text-xl font-bold transition active:scale-95 disabled:opacity-50 ${
+                operadorPendente === '+'
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]'
+                  : 'border-[var(--accent)]/30 bg-[var(--accent-soft)] text-[var(--accent)]'
+              }`}
+            >
+              +
             </button>
 
             {['1', '2', '3'].map((n) => (
@@ -531,27 +741,26 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
                 type="button"
                 disabled={isPending}
                 onClick={() => adicionarDigito(n)}
-                className="min-h-[48px] rounded-xl border border-[var(--line-soft)] bg-[var(--card)] font-mono text-lg font-semibold text-[var(--ink)] active:scale-95 disabled:opacity-50"
+                className="min-h-[46px] rounded-xl border border-[var(--line-soft)] bg-[var(--card)] font-mono text-lg font-semibold text-[var(--ink)] active:scale-95 disabled:opacity-50"
               >
                 {n}
               </button>
             ))}
             <button
               type="button"
-              disabled={isPending || entradaAtualCentavos <= 0}
-              onClick={somarItem}
-              aria-label="Somar próximo item"
-              className="row-span-2 flex min-h-[104px] flex-col items-center justify-center gap-0.5 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] text-[var(--accent)] active:scale-95 disabled:opacity-40"
+              disabled={isPending}
+              onClick={calcularIgual}
+              aria-label="Calcular total"
+              className="row-span-2 flex min-h-[100px] items-center justify-center rounded-xl bg-[var(--accent)] font-mono text-2xl font-bold text-[var(--on-accent)] transition active:scale-95 disabled:opacity-40"
             >
-              <Plus className="h-6 w-6" />
-              <span className="text-xs font-semibold">Item</span>
+              =
             </button>
 
             <button
               type="button"
               disabled={isPending}
               onClick={() => adicionarDigito('0')}
-              className="col-span-2 min-h-[48px] rounded-xl border border-[var(--line-soft)] bg-[var(--card)] font-mono text-lg font-semibold text-[var(--ink)] active:scale-95 disabled:opacity-50"
+              className="col-span-2 min-h-[46px] rounded-xl border border-[var(--line-soft)] bg-[var(--card)] font-mono text-lg font-semibold text-[var(--ink)] active:scale-95 disabled:opacity-50"
             >
               0
             </button>
@@ -559,7 +768,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
               type="button"
               disabled={isPending}
               onClick={() => adicionarDigito(',')}
-              className="min-h-[48px] rounded-xl border border-[var(--line-soft)] bg-[var(--card)] font-mono text-lg font-semibold text-[var(--ink)] active:scale-95 disabled:opacity-50"
+              className="min-h-[46px] rounded-xl border border-[var(--line-soft)] bg-[var(--card)] font-mono text-lg font-semibold text-[var(--ink)] active:scale-95 disabled:opacity-50"
             >
               ,
             </button>
@@ -583,12 +792,12 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
               className="flex min-h-[50px] items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--elev)] px-3 py-3 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--card)] disabled:opacity-40"
             >
               <CreditCard className="h-4 w-4" />
-              Venda Digital
+              Venda Direta
             </button>
           </div>
 
           <p className="mt-2.5 hidden text-center font-mono text-[11px] text-[var(--muted)] md:block">
-            Atalhos: 0–9 digitar · Enter/+ somar item · Backspace apagar · Esc limpar
+            Atalhos: 0–9 digitar · + − × ÷ operar · Enter/= calcular · Backspace apagar · Esc limpar
           </p>
         </section>
 
@@ -601,7 +810,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
               </p>
               <p className="mt-1 text-sm text-[var(--muted)]">
                 Digite o valor na calculadora à esquerda e clique em{' '}
-                <strong>Anotar Fiado</strong> ou <strong>Venda Digital</strong>.
+                <strong>Anotar Fiado</strong> ou <strong>Venda Direta</strong>.
               </p>
             </section>
           )}
@@ -762,7 +971,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
           {modoAcao === 'VENDA_DIGITAL' && (
             <section className="space-y-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--surface)] p-3.5 shadow-sm">
               <h2 className="font-display text-base font-bold text-[var(--ink)]">
-                Venda Direta Digital (sem fiado)
+                Venda Direta (sem fiado)
               </h2>
 
               <div className="grid grid-cols-2 gap-2">
@@ -771,9 +980,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
                     key={m.id}
                     type="button"
                     onClick={() => setMetodoDigital(m.id)}
-                    className={`${
-                      m.id === 'PIX' ? 'col-span-2' : ''
-                    } min-h-[50px] rounded-xl border px-3 py-2.5 text-sm font-semibold transition active:scale-95 ${
+                    className={`min-h-[50px] rounded-xl border px-3 py-2.5 text-sm font-semibold transition active:scale-95 ${
                       metodoDigital === m.id
                         ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                         : 'border-[var(--line-soft)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--elev)]'
@@ -825,7 +1032,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
                   onClick={confirmarVendaDigital}
                   className="flex min-h-[50px] w-full items-center justify-center rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-[var(--on-accent)] transition hover:bg-[var(--accent-deep)] active:scale-95 disabled:opacity-50"
                 >
-                  {isPending ? 'Registrando...' : 'Confirmar Venda Digital'}
+                  {isPending ? 'Registrando...' : 'Confirmar Venda Direta'}
                 </button>
               </div>
             </section>
