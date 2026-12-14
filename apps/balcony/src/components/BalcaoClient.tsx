@@ -44,6 +44,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
   const [visor, setVisor] = useState<string>('0');
   const [substituirVisor, setSubstituirVisor] = useState<boolean>(true);
   const [ultimoFoiIgual, setUltimoFoiIgual] = useState<boolean>(false);
+  const [prefixoFitinha, setPrefixoFitinha] = useState<string>('');
   const [ultimaFitinha, setUltimaFitinha] = useState<string>('');
   const [modoAcao, setModoAcao] = useState<'NENHUM' | 'FIADO' | 'VENDA_DIGITAL'>('NENHUM');
   const [buscaCliente, setBuscaCliente] = useState('');
@@ -65,11 +66,14 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
   }, [tokens, substituirVisor, ultimoFoiIgual]);
 
   const totalItens = useMemo(() => {
-    const opsNaExpressao = ultimaFitinha
-      ? ultimaFitinha.split(/\s+[+−×÷]\s+/).length
-      : Math.ceil(tokens.length / 2) + (substituirVisor ? 0 : 1);
-    return opsNaExpressao;
-  }, [tokens, substituirVisor, ultimaFitinha]);
+    if (ultimaFitinha) {
+      return ultimaFitinha.split(/\s+[+−×÷=]\s+/).length;
+    }
+    const qtdPrefixo = prefixoFitinha
+      ? prefixoFitinha.split(/\s+[+−×÷=]\s+/).length
+      : 0;
+    return qtdPrefixo + Math.ceil(tokens.length / 2) + (substituirVisor ? 0 : 1);
+  }, [tokens, substituirVisor, prefixoFitinha, ultimaFitinha]);
 
   const confirmandoLimpar = confirmarLimpar && totalItens > 3;
 
@@ -90,12 +94,22 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
       return '';
     }
     const lista = substituirVisor ? tokens : [...tokens, visor];
-    return formatarTokensParaExibicao(lista);
-  }, [tokens, visor, substituirVisor, ultimoFoiIgual, ultimaFitinha, formatarTokensParaExibicao]);
+    const atual = formatarTokensParaExibicao(lista);
+    if (prefixoFitinha && atual) return `${prefixoFitinha} ${atual}`;
+    return prefixoFitinha || atual;
+  }, [
+    tokens,
+    visor,
+    substituirVisor,
+    ultimoFoiIgual,
+    prefixoFitinha,
+    ultimaFitinha,
+    formatarTokensParaExibicao,
+  ]);
 
   const expressaoAvaliavel = useMemo(() => {
     if (ultimoFoiIgual) {
-      return ultimaFitinha || visor;
+      return visor;
     }
     if (tokens.length === 0 && substituirVisor && visor === '0') {
       return '';
@@ -106,7 +120,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
         : tokens
       : [...tokens, visor];
     return lista.join(' ');
-  }, [tokens, visor, substituirVisor, ultimoFoiIgual, ultimaFitinha]);
+  }, [tokens, visor, substituirVisor, ultimoFoiIgual]);
 
   // Mantém a fitinha acompanhando automaticamente o último número à direita
   useEffect(() => {
@@ -177,6 +191,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
 
       if (ultimoFoiIgual) {
         setTokens([]);
+        setPrefixoFitinha('');
         setUltimaFitinha('');
         setUltimoFoiIgual(false);
         setSubstituirVisor(false);
@@ -215,6 +230,10 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
           setErro('Não é possível continuar uma conta a partir de valor negativo.');
           return;
         }
+        const fitinhaSemResultado = ultimaFitinha
+          ? ultimaFitinha.replace(/\s*=\s*[^=]+$/, ' =')
+          : '';
+        setPrefixoFitinha(fitinhaSemResultado);
         setTokens([visor, op]);
         setUltimaFitinha('');
         setUltimoFoiIgual(false);
@@ -255,7 +274,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
         setErro(e instanceof Error ? e.message : 'Operação inválida.');
       }
     },
-    [tokens, visor, substituirVisor, ultimoFoiIgual],
+    [tokens, visor, substituirVisor, ultimoFoiIgual, ultimaFitinha],
   );
 
   const calcularIgual = useCallback(() => {
@@ -273,15 +292,28 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
 
     try {
       const res = avaliarFitinhaCalculadora(lista.join(' '));
-      setUltimaFitinha(formatarTokensParaExibicao(lista));
+      const resultadoVisor = formatarCentavosVisor(res.totalCentavos);
+      const segmento = formatarTokensParaExibicao(lista);
+      const novaFitinha = prefixoFitinha
+        ? `${prefixoFitinha} ${segmento} = ${resultadoVisor}`
+        : `${segmento} = ${resultadoVisor}`;
+      setUltimaFitinha(novaFitinha);
+      setPrefixoFitinha('');
       setTokens([]);
-      setVisor(formatarCentavosVisor(res.totalCentavos));
+      setVisor(resultadoVisor);
       setSubstituirVisor(true);
       setUltimoFoiIgual(true);
     } catch (e: unknown) {
       setErro(e instanceof Error ? e.message : 'Não foi possível calcular.');
     }
-  }, [tokens, visor, substituirVisor, ultimoFoiIgual, formatarTokensParaExibicao]);
+  }, [
+    tokens,
+    visor,
+    substituirVisor,
+    ultimoFoiIgual,
+    prefixoFitinha,
+    formatarTokensParaExibicao,
+  ]);
 
   const apagarUltimo = useCallback(() => {
     setErro(null);
@@ -289,6 +321,7 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
 
     if (ultimoFoiIgual) {
       setUltimaFitinha('');
+      setPrefixoFitinha('');
       setUltimoFoiIgual(false);
       setVisor('0');
       setSubstituirVisor(true);
@@ -305,19 +338,31 @@ export function BalcaoClient({ clientes, taxaCreditoPct }: BalcaoClientProps) {
       return;
     }
 
+    if (tokens.length === 2 && prefixoFitinha) {
+      const resultadoAnterior = tokens[0];
+      setUltimaFitinha(`${prefixoFitinha} ${resultadoAnterior}`);
+      setPrefixoFitinha('');
+      setTokens([]);
+      setVisor(resultadoAnterior);
+      setSubstituirVisor(true);
+      setUltimoFoiIgual(true);
+      return;
+    }
+
     if (tokens.length >= 2) {
       const anterior = tokens[tokens.length - 2];
       setTokens((prev) => prev.slice(0, -2));
       setVisor(anterior);
       setSubstituirVisor(false);
     }
-  }, [tokens, visor, substituirVisor, ultimoFoiIgual]);
+  }, [tokens, visor, substituirVisor, ultimoFoiIgual, prefixoFitinha]);
 
   const limparTudo = useCallback(() => {
     setTokens([]);
     setVisor('0');
     setSubstituirVisor(true);
     setUltimoFoiIgual(false);
+    setPrefixoFitinha('');
     setUltimaFitinha('');
     setErro(null);
     setConfirmarLimpar(false);
